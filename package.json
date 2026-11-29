@@ -29,6 +29,7 @@
     "build:opera": "wxt build -b opera",
     "build:safari": "wxt build -b safari",
     "zip:all": "node scripts/package-all.mjs",
+    "submit:stores": "node scripts/submit-stores.mjs",
     "validate": "node scripts/validate-manifests.mjs",
     "test": "vitest run",
     "test:e2e": "node scripts/e2e-browsers.mjs",
