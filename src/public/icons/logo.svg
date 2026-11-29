@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <!-- Insta Unfollow — Swiss Geometric Detachment Mark · Created by Diego Oris (https://diegooris.ch) -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#0A0A0A" stroke="#262626" stroke-width="2"/>
+  <!-- Detached right orbit arc -->
+  <path d="M 95.7 54.6 A 21.5 21.5 0 0 1 58.9 76.8" stroke="#8E8E8E" stroke-width="10.5" stroke-linecap="butt"/>
+  <!-- Concentric Swiss knockout disk around core network circle -->
+  <circle cx="47.5" cy="66" r="32.2" fill="#0A0A0A"/>
+  <!-- Primary intact core circle -->
+  <circle cx="47.5" cy="66" r="21.5" stroke="#F5F5F5" stroke-width="10.5"/>
+  <!-- Carmine detachment signal dot -->
+  <circle cx="85.6" cy="43.1" r="7.2" fill="#ED4956"/>
+</svg>

@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "Insta Unfollow — Follower & Relationship Manager",
+    "description": "Official extension title in English"
+  },
+  "extDescription": {
+    "message": "Audit non-followers, protect accounts, and safely unfollow or remove followers in bulk inside Instagram Web. 100% local and open source.",
+    "description": "Extension description in English"
+  }
+}

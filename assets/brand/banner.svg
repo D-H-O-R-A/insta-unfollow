@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" fill="none">
+  <!-- Insta Unfollow — Repository Banner · Created & Developed by Diego Oris (https://diegooris.ch) -->
+  <rect width="1280" height="420" fill="#000000"/>
+  <!-- Subtle Swiss structural grid lines -->
+  <line x1="88" y1="0" x2="88" y2="420" stroke="#161616" stroke-width="1"/>
+  <line x1="1192" y1="0" x2="1192" y2="420" stroke="#161616" stroke-width="1"/>
+  <line x1="0" y1="72" x2="1280" y2="72" stroke="#161616" stroke-width="1"/>
+  <line x1="0" y1="348" x2="1280" y2="348" stroke="#161616" stroke-width="1"/>
+
+  <!-- Geometric Mark -->
+  <g transform="translate(88, 134) scale(0.875)">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="#0E0E0E" stroke="#262626" stroke-width="2"/>
+    <path d="M 95.7 54.6 A 21.5 21.5 0 0 1 58.9 76.8" stroke="#8E8E8E" stroke-width="10.5" stroke-linecap="butt"/>
+    <circle cx="47.5" cy="66" r="32.2" fill="#0E0E0E"/>
+    <circle cx="47.5" cy="66" r="21.5" stroke="#F5F5F5" stroke-width="10.5"/>
+    <circle cx="85.6" cy="43.1" r="7.2" fill="#ED4956"/>
+  </g>
+
+  <!-- Typography -->
+  <text x="232" y="182" fill="#F5F5F5" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="54" font-weight="600" letter-spacing="-1.4">Insta Unfollow</text>
+  <text x="234" y="226" fill="#A0A0A0" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="22" font-weight="400" letter-spacing="-0.2">Follower &amp; Relationship Ledger for Instagram Web — 100% Local, Open Source</text>
+
+  <!-- Proportional Ledger Preview Strip -->
+  <g transform="translate(234, 258)">
+    <rect x="0" y="0" width="260" height="8" rx="4" fill="#F5F5F5"/>
+    <rect x="266" y="0" width="116" height="8" rx="4" fill="#ED4956"/>
+    <rect x="388" y="0" width="84" height="8" rx="4" fill="#4A4A4A"/>
+    <rect x="478" y="0" width="44" height="8" rx="4" fill="#2EA043"/>
+  </g>
+
+  <!-- Footer credit bar -->
+  <text x="88" y="388" fill="#737373" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14">GPL-3.0 · Chrome · Firefox · Safari · Edge · Brave · Opera · Android</text>
+  <text x="1192" y="388" text-anchor="end" fill="#A8A8A8" font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="500">Created by Diego Oris — diegooris.ch</text>
+</svg>

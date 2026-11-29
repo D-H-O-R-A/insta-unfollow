@@ -1,0 +1,46 @@
+{
+  "name": "insta-unfollow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Open-source relationship & follower manager for Instagram Web. 100% local, privacy-first, multi-browser.",
+  "author": {
+    "name": "Diego Oris",
+    "url": "https://diegooris.ch"
+  },
+  "homepage": "https://diegooris.ch",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/D-H-O-R-A/insta-unfollow.git"
+  },
+  "funding": {
+    "type": "buymeacoffee",
+    "url": "https://buymeacoffee.com/diegooris"
+  },
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "postinstall": "wxt prepare",
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:chrome": "wxt build -b chrome",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "build:edge": "wxt build -b edge",
+    "build:opera": "wxt build -b opera",
+    "build:safari": "wxt build -b safari",
+    "zip:all": "node scripts/package-all.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "preact": "^10.25.4"
+  },
+  "devDependencies": {
+    "@fontsource/instrument-sans": "^5.1.1",
+    "@fontsource/jetbrains-mono": "^5.1.1",
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "wxt": "^0.19.26"
+  }
+}
