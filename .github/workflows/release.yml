@@ -36,11 +36,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: insta-unfollow-packages
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.xpi
 
       - name: Publish GitHub Release on version tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/*.xpi
           generate_release_notes: true

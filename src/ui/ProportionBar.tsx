@@ -8,10 +8,10 @@
  */
 
 import type { RelationshipCategory } from '../core/types';
-import type { CopyDictionary } from '../i18n/translations';
+import type { TranslationSchema } from '../i18n/translations';
 
 interface ProportionBarProps {
-  copy: CopyDictionary;
+  copy: TranslationSchema;
   followingCount: number;
   followersCount: number;
   mutualsCount: number;

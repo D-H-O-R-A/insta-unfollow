@@ -6,13 +6,13 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import type { QueueActionType, QueueConfig, QueueState, RelationshipCategory } from '../core/types';
-import type { CopyDictionary } from '../i18n/translations';
+import type { TranslationSchema } from '../i18n/translations';
 import { CoffeeIcon } from './icons';
 
 export const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/diegooris';
 
 interface QueueDockProps {
-  copy: CopyDictionary;
+  copy: TranslationSchema;
   activeTab: RelationshipCategory | 'history' | 'settings';
   selectedCount: number;
   queueState: QueueState | null;
@@ -244,7 +244,7 @@ export function QueueDock(props: QueueDockProps) {
   return (
     <div class="iu-dock">
       <span class="iu-num" style={{ fontSize: '13px', color: 'var(--muted)' }}>
-        <strong style={{ color: 'var(--text)' }}>{selectedCount}</strong> selecionadas
+        <strong style={{ color: 'var(--text)' }}>{copy.queue.selectedCountLabel(selectedCount)}</strong>
         {queueConfig.dryRun ? ` · ${copy.queue.dryRunTag}` : ''}
       </span>
 

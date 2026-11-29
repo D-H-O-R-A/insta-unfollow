@@ -4,8 +4,15 @@
  * Licensed under the GNU General Public License v3.0 (GPL-3.0)
  */
 
-export type Locale = 'pt_BR' | 'en';
+export type Locale = 'pt_BR' | 'en' | 'es' | 'zh_CN' | 'ru';
 export type ThemeMode = 'auto' | 'dark' | 'light';
+export type ScanSpeedMode = 'gradual' | 'standard';
+
+export type SortMode = 'ig_recent' | 'ig_oldest' | 'username_asc' | 'username_desc' | 'name_asc';
+export type PrivacyFilter = 'all' | 'public_only' | 'private_only';
+export type StoryFilter = 'all' | 'active_story' | 'no_story';
+export type AvatarFilter = 'all' | 'no_avatar' | 'with_avatar';
+export type VerifiedFilter = 'hide_verified' | 'all' | 'only_verified';
 
 export interface IgSession {
   userId: string;
@@ -31,6 +38,8 @@ export interface IgUser {
   isFavorite: boolean;
   hasAnonymousProfilePicture: boolean;
   latestReelMedia: number;
+  accountBadgesCount?: number;
+  orderIndex?: number;
 }
 
 export type RelationshipCategory =
@@ -123,16 +132,19 @@ export interface AuditLogEntry {
 }
 
 export interface ScanProgress {
-  phase: 'idle' | 'followers' | 'following' | 'comparing' | 'done' | 'error';
+  phase: 'idle' | 'followers' | 'following' | 'cooldown' | 'done' | 'error';
   followersLoaded: number;
   followingLoaded: number;
   currentPage: number;
+  cooldownSec?: number;
   errorMessage?: string;
 }
 
 export interface UserPreferences {
   locale: Locale;
   theme: ThemeMode;
+  acceptedLegalAt: number | null;
+  scanSpeed: ScanSpeedMode;
   queueConfig: QueueConfig;
   coffeePromptDismissedUntil: number;
 }

@@ -6,6 +6,7 @@
  * All user data stays 100% local in the browser, strictly partitioned by `accountId` (ds_user_id).
  */
 
+import { detectBrowserLocale } from '../i18n/translations';
 import { storageGet, storageSet } from './ext-api';
 import type {
   AccountSnapshot,
@@ -39,11 +40,10 @@ export const DEFAULT_QUEUE_CONFIG: QueueConfig = {
 };
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
-  locale:
-    typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('pt')
-      ? 'pt_BR'
-      : 'en',
+  locale: detectBrowserLocale(),
   theme: 'auto',
+  acceptedLegalAt: null,
+  scanSpeed: 'gradual',
   queueConfig: DEFAULT_QUEUE_CONFIG,
   coffeePromptDismissedUntil: 0,
 };

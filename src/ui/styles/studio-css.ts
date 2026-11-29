@@ -65,7 +65,7 @@ export function buildFontFacesCss(): string {
 
 export const STUDIO_STYLES = `
 :host, .iu-theme-root {
-  --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Instrument Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Dark default: true-black-flat */
   --ground: #000000;
@@ -858,6 +858,145 @@ export const STUDIO_STYLES = `
 
 .iu-status-dot[data-state="danger"] {
   background: var(--danger);
+}
+
+/* Coffee Always-Visible Pill */
+.iu-btn-coffee {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.iu-btn-coffee:hover {
+  opacity: 0.88;
+}
+
+/* Compact Filter & Language Selects */
+.iu-select-compact {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--field-border); /* taste-skill-ignore: real form select */
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.iu-select-compact:focus {
+  outline: none;
+  border-color: var(--text);
+}
+
+/* 4-Stage Onboarding & Context Verification Gate */
+.iu-gate-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.iu-steps-strip {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.iu-step-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.iu-step-item[data-active="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.iu-step-item[data-done="true"] {
+  color: var(--safe-ink);
+}
+
+.iu-step-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.iu-step-item[data-active="true"] .iu-step-badge {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+}
+
+.iu-step-item[data-done="true"] .iu-step-badge {
+  background: var(--safe-bg);
+  color: var(--safe-ink);
+}
+
+.iu-gate-card {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.iu-legal-list {
+  margin: 0;
+  padding: 12px 16px 12px 30px;
+  background: var(--ground);
+  border-radius: 12px;
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.iu-agree-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
 }
 
 /* Responsive Mobile Support (Firefox Android / Safari iOS / Narrow Windows) */

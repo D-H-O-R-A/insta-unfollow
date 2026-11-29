@@ -11,7 +11,13 @@ const ALARM_QUEUE_HEARTBEAT = 'iu_queue_heartbeat';
 interface RuntimeMsg {
   type: string;
   delayMs?: number;
-  command?: 'OPEN_STUDIO' | 'PAUSE_QUEUE' | 'RESUME_QUEUE' | 'STOP_QUEUE' | 'GET_LIVE_STATUS';
+  command?:
+    | 'OPEN_STUDIO'
+    | 'PAUSE_QUEUE'
+    | 'RESUME_QUEUE'
+    | 'STOP_QUEUE'
+    | 'GET_LIVE_STATUS'
+    | 'CHECK_TAB_CONTEXT';
 }
 
 export default defineBackground(() => {
@@ -115,6 +121,48 @@ export default defineBackground(() => {
 
         if (msg?.type === 'IU_POPUP_COMMAND') {
           (async () => {
+            if (msg.command === 'CHECK_TAB_CONTEXT') {
+              let isCurrentTabInstagram = false;
+              let liveSession = null;
+
+              if (ext?.tabs?.query) {
+                const activeTabs = await new Promise<Array<{ id?: number; url?: string }>>(
+                  (resolve) => {
+                    const p = ext.tabs.query(
+                      { active: true, currentWindow: true },
+                      (res: unknown) =>
+                        resolve((res as Array<{ id?: number; url?: string }>) || []),
+                    );
+                    if (p && typeof p.then === 'function') {
+                      p.then((res: unknown) =>
+                        resolve((res as Array<{ id?: number; url?: string }>) || []),
+                      ).catch(() => resolve([]));
+                    }
+                  },
+                );
+                const fg = activeTabs[0];
+                if (fg?.url && fg.url.startsWith('https://www.instagram.com/')) {
+                  isCurrentTabInstagram = true;
+                  if (typeof fg.id === 'number') {
+                    trackedInstagramTabId = fg.id;
+                    liveSession = await notifyInstagramTab({
+                      type: 'IU_COMMAND',
+                      command: 'GET_LIVE_STATUS',
+                    });
+                  }
+                }
+              }
+
+              const anyIgTabId = await findInstagramTabId();
+              sendResponse({
+                ok: true,
+                isCurrentTabInstagram,
+                hasInstagramTab: anyIgTabId != null,
+                liveSession,
+              });
+              return;
+            }
+
             const tabId = await findInstagramTabId();
             if (msg.command === 'OPEN_STUDIO') {
               if (tabId != null && ext?.tabs?.update) {

@@ -9,7 +9,7 @@
  * - All requests execute same-origin inside https://www.instagram.com with credentials: 'include'.
  */
 
-import type { IgSession, IgUser } from './types';
+import type { IgSession, IgUser, ScanSpeedMode } from './types';
 
 const IG_API_BASE = 'https://www.instagram.com/api/v1';
 const DEFAULT_WEB_APP_ID = '936619743392459';
@@ -209,18 +209,25 @@ async function igRequest<T = Record<string, unknown>>(
   return data as T;
 }
 
-export function normalizeIgUser(raw: Record<string, unknown>): IgUser {
+export function normalizeIgUser(raw: Record<string, unknown>, orderIndex = 0): IgUser {
   const id = String(raw.pk ?? raw.id ?? raw.pk_id ?? raw.strong_id__ ?? '');
+  const picUrl = String(raw.profile_pic_url ?? '');
+  const isAnonPic =
+    Boolean(raw.has_anonymous_profile_picture) ||
+    (!raw.profile_pic_id && picUrl.includes('44884218_345707102882519'));
+
   return {
     id,
     username: String(raw.username ?? ''),
     fullName: String(raw.full_name ?? ''),
-    profilePicUrl: String(raw.profile_pic_url ?? ''),
+    profilePicUrl: picUrl,
     isVerified: Boolean(raw.is_verified),
     isPrivate: Boolean(raw.is_private),
     isFavorite: Boolean(raw.is_favorite),
-    hasAnonymousProfilePicture: Boolean(raw.has_anonymous_profile_picture),
+    hasAnonymousProfilePicture: isAnonPic,
     latestReelMedia: Number(raw.latest_reel_media ?? 0),
+    accountBadgesCount: Array.isArray(raw.account_badges) ? raw.account_badges.length : 0,
+    orderIndex,
   };
 }
 
@@ -259,11 +266,16 @@ export async function hydrateSessionProfile(session: IgSession): Promise<IgSessi
 }
 
 export interface FetchListOptions {
+  mode?: ScanSpeedMode;
   pageSize?: number;
   minPageDelayMs?: number;
   maxPageDelayMs?: number;
+  breatherEveryPages?: number;
+  breatherMinMs?: number;
+  breatherMaxMs?: number;
   signal?: AbortSignal;
   onProgress?: (loadedCount: number, page: number) => void;
+  onCooldown?: (remainingSec: number, loadedCount: number) => void;
 }
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -285,22 +297,31 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Paginates through /friendships/{userId}/followers/ or /following/ until exhausted.
- * Includes strict cursor loop protection and human-like jitter between pages.
+ * Paginates gradually through /friendships/{userId}/followers/ or /following/ until exhausted.
+ * Includes strict cursor loop protection, non-linear jitter between pages, and automatic
+ * anti-rate-limit breather pauses every N pages.
  */
 export async function fetchAllConnections(
   session: IgSession,
   kind: 'followers' | 'following',
   options: FetchListOptions = {},
 ): Promise<IgUser[]> {
-  const pageSize = options.pageSize ?? (kind === 'following' ? 100 : 50);
-  const minDelay = options.minPageDelayMs ?? 950;
-  const maxDelay = options.maxPageDelayMs ?? 1750;
+  const mode: ScanSpeedMode = options.mode ?? 'gradual';
+  const defaultPageSize =
+    mode === 'gradual' ? (kind === 'following' ? 50 : 24) : kind === 'following' ? 100 : 50;
+  const pageSize = options.pageSize ?? defaultPageSize;
+
+  const minDelay = options.minPageDelayMs ?? (mode === 'gradual' ? 1500 : 950);
+  const maxDelay = options.maxPageDelayMs ?? (mode === 'gradual' ? 2800 : 1750);
+  const breatherEvery = options.breatherEveryPages ?? (mode === 'gradual' ? 8 : 16);
+  const breatherMin = options.breatherMinMs ?? (mode === 'gradual' ? 7000 : 4000);
+  const breatherMax = options.breatherMaxMs ?? (mode === 'gradual' ? 11000 : 7000);
 
   const collected = new Map<string, IgUser>();
   const visitedCursors = new Set<string>();
   let cursor: string | null = null;
   let page = 0;
+  let orderCounter = 0;
 
   while (true) {
     if (options.signal?.aborted) {
@@ -324,7 +345,7 @@ export async function fetchAllConnections(
 
     const rawUsers = Array.isArray(data.users) ? data.users : [];
     for (const raw of rawUsers) {
-      const normalized = normalizeIgUser(raw);
+      const normalized = normalizeIgUser(raw, orderCounter++);
       if (normalized.id && normalized.username) {
         collected.set(normalized.id, normalized);
       }
@@ -349,8 +370,23 @@ export async function fetchAllConnections(
     visitedCursors.add(nextCursor);
     cursor = nextCursor;
 
-    const jitter = Math.round(minDelay + Math.random() * Math.max(0, maxDelay - minDelay));
-    await sleepWithAbort(jitter, options.signal);
+    // Periodic anti-rate-limit breather pause every N pages
+    if (breatherEvery > 0 && page % breatherEvery === 0 && breatherMin >= 1000) {
+      const breatherTotalMs = Math.round(
+        breatherMin + Math.random() * Math.max(0, breatherMax - breatherMin),
+      );
+      let remainingSec = Math.ceil(breatherTotalMs / 1000);
+      while (remainingSec > 0) {
+        options.onCooldown?.(remainingSec, collected.size);
+        await sleepWithAbort(Math.min(1000, remainingSec * 1000), options.signal);
+        remainingSec -= 1;
+      }
+      options.onProgress?.(collected.size, page);
+    } else {
+      const u = (Math.random() + Math.random()) / 2;
+      const jitter = Math.round(minDelay + u * Math.max(0, maxDelay - minDelay));
+      await sleepWithAbort(jitter, options.signal);
+    }
   }
 
   return Array.from(collected.values());

@@ -9,7 +9,7 @@
 
 import { useRef, useState } from 'preact/hooks';
 import type { IgUser } from '../core/types';
-import type { CopyDictionary } from '../i18n/translations';
+import type { TranslationSchema } from '../i18n/translations';
 import { ExternalIcon, ShieldIcon, VerifiedBadgeIcon } from './icons';
 
 const ROW_HEIGHT = 56;
@@ -19,7 +19,7 @@ interface VirtualUserListProps {
   users: IgUser[];
   selectedIds: Set<string>;
   whitelistedIds: Set<string>;
-  copy: CopyDictionary;
+  copy: TranslationSchema;
   onToggleSelect: (userId: string, index: number, shiftKey: boolean) => void;
   onToggleProtect: (user: IgUser) => void;
 }
@@ -137,6 +137,9 @@ export function VirtualUserList(props: VirtualUserListProps) {
                   {isProtected && <span class="iu-pill iu-pill-safe">{copy.badges.protected}</span>}
                   {user.isFavorite && <span class="iu-pill">{copy.badges.favorite}</span>}
                   {user.isPrivate && <span class="iu-pill">{copy.badges.private}</span>}
+                  {user.latestReelMedia > 0 && (
+                    <span class="iu-pill iu-pill-safe">{copy.badges.activeStory}</span>
+                  )}
                   {user.hasAnonymousProfilePicture && (
                     <span class="iu-pill iu-pill-warn">{copy.badges.noAvatar}</span>
                   )}

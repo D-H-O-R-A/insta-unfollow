@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 /**
- * Insta Unfollow — Multi-Browser Build & Packaging Pipeline
+ * Insta Unfollow — Multi-Browser Build & Installer Packaging Pipeline
  * Copyright (c) 2026 Diego Oris (https://diegooris.ch)
  * Licensed under the GNU General Public License v3.0 (GPL-3.0)
  *
- * Builds and archives clean store-ready packages (zero external `zip` binary needed,
- * using Python's universal `zipfile` module) for:
- * 1. Chrome / Brave / Vivaldi / Arc / Chromium (MV3)
- * 2. Microsoft Edge (MV3)
- * 3. Opera & Opera GX (MV3)
- * 4. Mozilla Firefox Desktop & Firefox Android / Zen / Floorp / Waterfox (MV3)
- * 5. Apple Safari macOS & iOS Web Extension (MV3)
- * + Mozilla AMO reproducible source bundle (`insta-unfollow-source-code.zip`)
+ * Generates ready-to-install browser extension packages in `downloads/` (committed to GitHub)
+ * and `dist/` (for CI / Store submission):
+ * 1. Chrome / Brave / Vivaldi / Arc / Chromium (.zip MV3)
+ * 2. Microsoft Edge (.zip MV3)
+ * 3. Opera & Opera GX (.zip MV3)
+ * 4. Mozilla Firefox Desktop & Firefox Android / Zen / Floorp / Waterfox (.zip + .xpi MV3)
+ * 5. Apple Safari macOS & iOS Web Extension (.zip MV3)
+ * + Reproducible source archive for Mozilla AMO (`insta-unfollow-source-code.zip`)
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const OUT_DIR = join(ROOT, '.output');
 const DIST_DIR = join(ROOT, 'dist');
+const DOWNLOADS_DIR = join(ROOT, 'downloads');
 const WXT_BIN = join(ROOT, 'node_modules', 'wxt', 'bin', 'wxt.mjs');
 
 const TARGETS = [
@@ -46,6 +47,7 @@ const TARGETS = [
     extraArgs: ['--mv3'],
     outFolder: 'firefox-mv3',
     zipName: 'insta-unfollow-firefox-desktop-android-mv3.zip',
+    xpiName: 'insta-unfollow-firefox-desktop-android.xpi',
   },
   {
     browser: 'safari',
@@ -72,10 +74,12 @@ with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 }
 
-if (existsSync(DIST_DIR)) {
-  rmSync(DIST_DIR, { recursive: true, force: true });
+for (const dir of [DIST_DIR, DOWNLOADS_DIR]) {
+  if (existsSync(dir)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  mkdirSync(dir, { recursive: true });
 }
-mkdirSync(DIST_DIR, { recursive: true });
 
 for (const t of TARGETS) {
   console.log(`\n[Insta Unfollow] Building target: ${t.browser}...`);
@@ -83,12 +87,28 @@ for (const t of TARGETS) {
   execFileSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
 
   const builtFolder = join(OUT_DIR, t.outFolder);
-  const destZip = join(DIST_DIR, t.zipName);
-  createZipFromFolder(builtFolder, destZip);
-  console.log(`[Insta Unfollow] Packaged -> dist/${t.zipName}`);
+  const distZip = join(DIST_DIR, t.zipName);
+  const dlZip = join(DOWNLOADS_DIR, t.zipName);
+
+  createZipFromFolder(builtFolder, distZip);
+  copyFileSync(distZip, dlZip);
+  console.log(`[Insta Unfollow] Packaged -> downloads/${t.zipName}`);
+
+  if (t.xpiName) {
+    copyFileSync(distZip, join(DIST_DIR, t.xpiName));
+    copyFileSync(distZip, join(DOWNLOADS_DIR, t.xpiName));
+    console.log(`[Insta Unfollow] Packaged -> downloads/${t.xpiName}`);
+  }
 }
 
 const sourceZip = join(DIST_DIR, 'insta-unfollow-source-code.zip');
-createZipFromFolder(ROOT, sourceZip, ['node_modules', '.output', 'dist', '.wxt', '.git']);
+createZipFromFolder(ROOT, sourceZip, [
+  'node_modules',
+  '.output',
+  'dist',
+  'downloads',
+  '.wxt',
+  '.git',
+]);
 console.log('[Insta Unfollow] Packaged -> dist/insta-unfollow-source-code.zip');
-console.log('\n[Insta Unfollow] All multi-browser packages built successfully in dist/.');
+console.log('\n[Insta Unfollow] All browser installer packages built in downloads/ and dist/.');

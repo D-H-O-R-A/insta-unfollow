@@ -22,6 +22,7 @@ import {
   setWhitelistedUser,
 } from '../core/db';
 import { ext } from '../core/ext-api';
+import { filterAndSortUsers } from '../core/filters';
 import {
   detectInstagramSession,
   fetchAllConnections,
@@ -40,17 +41,24 @@ import {
 import type {
   AccountSnapshot,
   AuditLogEntry,
+  AvatarFilter,
   IgSession,
   IgUser,
+  Locale,
+  PrivacyFilter,
   QueueActionType,
   QueueConfig,
   QueueState,
   RelationshipCategory,
   ScanProgress,
+  ScanSpeedMode,
+  SortMode,
+  StoryFilter,
   ThemeMode,
   UserPreferences,
+  VerifiedFilter,
 } from '../core/types';
-import { COPY } from '../i18n/translations';
+import { COPY, LOCALE_OPTIONS } from '../i18n/translations';
 import {
   BrandMarkIcon,
   CloseIcon,
@@ -59,6 +67,7 @@ import {
   SearchIcon,
   ShieldIcon,
 } from './icons';
+import { ContextDetectionGate, WelcomeLegalGate } from './OnboardingGate';
 import { ProportionBar } from './ProportionBar';
 import { BUY_ME_A_COFFEE_URL, QueueDock } from './QueueDock';
 import { HistoryView, SettingsView } from './SettingsAndHistory';
@@ -78,7 +87,8 @@ function detectHostTheme(): 'dark' | 'light' {
     const bg = window.getComputedStyle(document.body).backgroundColor;
     const match = bg.match(/\d+/g);
     if (match && match.length >= 3) {
-      const lum = (Number(match[0]) * 299 + Number(match[1]) * 587 + Number(match[2]) * 114) / 1000;
+      const lum =
+        (Number(match[0]) * 299 + Number(match[1]) * 587 + Number(match[2]) * 114) / 1000;
       return lum < 128 ? 'dark' : 'light';
     }
   } catch {
@@ -105,7 +115,9 @@ interface StudioAppProps {
 export function StudioApp({ initialOpen = false, registerExternalToggle }: StudioAppProps) {
   const [isOpen, setIsOpen] = useState(initialOpen);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+  const [reviewingLegal, setReviewingLegal] = useState(false);
   const [hostTheme, setHostTheme] = useState<'dark' | 'light'>(() => detectHostTheme());
 
   const [session, setSession] = useState<IgSession | null>(() => detectInstagramSession());
@@ -115,11 +127,16 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
   const [actions24h, setActions24h] = useState(0);
 
   const [activeTab, setActiveTab] = useState<ActiveView>('non_followers');
+
+  // Rich API-powered filter & sort controls
   const [searchQuery, setSearchQuery] = useState('');
-  const [hideVerified, setHideVerified] = useState(true);
-  const [hidePrivate, setHidePrivate] = useState(false);
-  const [onlyNoAvatar, setOnlyNoAvatar] = useState(false);
+  const [verifiedFilter, setVerifiedFilter] = useState<VerifiedFilter>('hide_verified');
+  const [privacyFilter, setPrivacyFilter] = useState<PrivacyFilter>('all');
+  const [avatarFilter, setAvatarFilter] = useState<AvatarFilter>('all');
+  const [storyFilter, setStoryFilter] = useState<StoryFilter>('all');
   const [hideFavorites, setHideFavorites] = useState(false);
+  const [onlyNoFullName, setOnlyNoFullName] = useState(false);
+  const [sortMode, setSortMode] = useState<SortMode>('ig_recent');
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const lastClickedIndexRef = useRef<number | null>(null);
@@ -167,7 +184,6 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     }, 2800);
   }, []);
 
-  // Register external toggle for Instagram Sidebar Button & URL param
   useEffect(() => {
     registerExternalToggle?.((forceOpen?: boolean) => {
       setIsMinimized(false);
@@ -175,14 +191,12 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     });
   }, [registerExternalToggle]);
 
-  // Observe Instagram's dark/light mode dynamically
   useEffect(() => {
     const obs = new MutationObserver(() => setHostTheme(detectHostTheme()));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
     return () => obs.disconnect();
   }, []);
 
-  // Keyboard Escape to close (when not running confirmation)
   useEffect(() => {
     if (!isOpen || isMinimized) return;
     const onKey = (e: KeyboardEvent) => {
@@ -198,20 +212,33 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, isMinimized, queueState?.status]);
 
-  // Load user preferences & subscribe to queue updates
+  // Load preferences (and auto-open Welcome + Terms screen on very first install on Instagram)
   useEffect(() => {
     let mounted = true;
     getPreferences().then((loaded) => {
       if (!mounted) return;
       setPrefs(loaded);
+      setPrefsLoaded(true);
       controllerRef.current?.updateConfig(loaded.queueConfig);
     });
+
+    // Listen for preference changes made from the Popup (e.g. accepting terms or changing language)
+    const storageListener = () => {
+      void getPreferences().then((loaded) => {
+        if (mounted) {
+          setPrefs(loaded);
+          controllerRef.current?.updateConfig(loaded.queueConfig);
+        }
+      });
+    };
+    if (ext?.storage?.onChanged) {
+      ext.storage.onChanged.addListener(storageListener);
+    }
 
     const unsub = controllerRef.current?.subscribe((nextQueue) => {
       if (!mounted) return;
       setQueueState(nextQueue);
 
-      // Refresh audit logs, 24h counter, and prune removed accounts from active snapshot view
       if (nextQueue.accountId) {
         void getAuditLogsForAccount(nextQueue.accountId).then((logs) => {
           if (mounted) setAuditLogs(logs);
@@ -222,9 +249,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
 
         if (!nextQueue.dryRun) {
           const doneIds = new Set(
-            nextQueue.items
-              .filter((it) => it.status === 'done')
-              .map((it) => it.user.id),
+            nextQueue.items.filter((it) => it.status === 'done').map((it) => it.user.id),
           );
           if (doneIds.size > 0) {
             setSnapshots((prev) => {
@@ -251,10 +276,16 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     return () => {
       mounted = false;
       unsub?.();
+      if (ext?.storage?.onChanged) {
+        try {
+          ext.storage.onChanged.removeListener(storageListener);
+        } catch {
+          // Ignore
+        }
+      }
     };
   }, []);
 
-  // Hydrate active Instagram session & account-partitioned IndexedDB state
   const refreshAccountContext = useCallback(async () => {
     const detected = detectInstagramSession();
     if (!detected) {
@@ -262,7 +293,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
       return;
     }
 
-    setSession(detected);
+    setSession((prev) => (prev?.userId === detected.userId ? prev : detected));
     const [snaps, wl, logs, count24h, savedQueue, hydratedSession] = await Promise.all([
       getSnapshotsForAccount(detected.userId),
       getWhitelistedUsers(detected.userId),
@@ -287,7 +318,19 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     void refreshAccountContext();
   }, [refreshAccountContext, isOpen]);
 
-  // Listen for Background Service Worker heartbeats & Toolbar Popup commands
+  // Live login watcher when user is on Instagram login screen waiting to sign in
+  useEffect(() => {
+    if (!isOpen || session) return;
+    const id = setInterval(() => {
+      const detected = detectInstagramSession();
+      if (detected) {
+        void refreshAccountContext();
+      }
+    }, 2000);
+    return () => clearInterval(id);
+  }, [isOpen, session, refreshAccountContext]);
+
+  // Runtime messages from Background Service Worker & Popup
   useEffect(() => {
     if (!ext?.runtime?.onMessage) return;
     const listener = (
@@ -302,6 +345,15 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
       }
 
       if (msg?.type === 'IU_COMMAND') {
+        if (msg.command === 'GET_LIVE_STATUS') {
+          const live = detectInstagramSession();
+          sendResponse({
+            isLoggedIn: Boolean(live?.userId),
+            userId: live?.userId ?? null,
+            username: sessionRef.current?.username ?? live?.username ?? null,
+          });
+          return false;
+        }
         if (msg.command === 'OPEN_STUDIO') {
           setIsMinimized(false);
           setIsOpen(true);
@@ -324,7 +376,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
       try {
         ext.runtime.onMessage.removeListener(listener);
       } catch {
-        // Ignore cleanup errors
+        // Ignore
       }
     };
   }, []);
@@ -345,7 +397,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     [currentSnapshot, previousSnapshot],
   );
 
-  // Sync lightweight status summary to extension storage for the Toolbar Popup
+  // Sync mirror summary for Popup
   useEffect(() => {
     const q = queueState;
     const currentItem = q ? q.items[q.currentIndex] : undefined;
@@ -387,13 +439,11 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     });
   }, [session, currentSnapshot, matrix, whitelistMap.size, queueState, actions24h]);
 
-  // Clear selection when switching tabs
   useEffect(() => {
     setSelectedIds(new Set());
     lastClickedIndexRef.current = null;
   }, [activeTab]);
 
-  // Compute active list + filters
   const filteredUsers = useMemo<IgUser[]>(() => {
     if (!matrix && activeTab !== 'whitelisted') return [];
 
@@ -406,27 +456,16 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     else if (activeTab === 'lost_followers') base = temporalDiff?.lostFollowers ?? [];
     else if (activeTab === 'whitelisted') base = Array.from(whitelistMap.values());
 
-    const q = searchQuery.trim().toLowerCase();
-
-    return base.filter((u) => {
-      if (activeTab === 'non_followers' && (whitelistSet.has(u.id) || whitelistSet.has(u.username.toLowerCase()))) {
-        // Keep protected accounts visible if user searches, otherwise exclude from non_followers cleanup view?
-        // Better: show them only if not protected OR keep them clearly marked; hiding protected in non_followers prevents mistakes!
-        return false;
-      }
-      if (hideVerified && u.isVerified && activeTab !== 'whitelisted') return false;
-      if (hidePrivate && u.isPrivate) return false;
-      if (onlyNoAvatar && !u.hasAnonymousProfilePicture) return false;
-      if (hideFavorites && u.isFavorite) return false;
-
-      if (q) {
-        return (
-          u.username.toLowerCase().includes(q) ||
-          u.fullName.toLowerCase().includes(q) ||
-          u.id.toLowerCase().includes(q)
-        );
-      }
-      return true;
+    return filterAndSortUsers(base, {
+      query: searchQuery,
+      verifiedFilter: activeTab === 'whitelisted' ? 'all' : verifiedFilter,
+      privacyFilter,
+      avatarFilter,
+      storyFilter,
+      hideFavorites,
+      onlyNoFullName,
+      sortMode,
+      excludeProtectedSet: activeTab === 'non_followers' ? whitelistSet : undefined,
     });
   }, [
     matrix,
@@ -435,11 +474,25 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     whitelistSet,
     activeTab,
     searchQuery,
-    hideVerified,
-    hidePrivate,
-    onlyNoAvatar,
+    verifiedFilter,
+    privacyFilter,
+    avatarFilter,
+    storyFilter,
     hideFavorites,
+    onlyNoFullName,
+    sortMode,
   ]);
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setVerifiedFilter('hide_verified');
+    setPrivacyFilter('all');
+    setAvatarFilter('all');
+    setStoryFilter('all');
+    setHideFavorites(false);
+    setOnlyNoFullName(false);
+    setSortMode('ig_recent');
+  };
 
   const handleStartApiScan = async () => {
     const liveSession = detectInstagramSession();
@@ -461,6 +514,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
 
     try {
       const followers = await fetchAllConnections(liveSession, 'followers', {
+        mode: prefs.scanSpeed,
         signal: ac.signal,
         onProgress: (loaded, page) => {
           setScanState((prev) => ({
@@ -468,11 +522,21 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
             phase: 'followers',
             followersLoaded: loaded,
             currentPage: page,
+            cooldownSec: undefined,
+          }));
+        },
+        onCooldown: (sec, loaded) => {
+          setScanState((prev) => ({
+            ...prev,
+            phase: 'cooldown',
+            followersLoaded: loaded,
+            cooldownSec: sec,
           }));
         },
       });
 
       const following = await fetchAllConnections(liveSession, 'following', {
+        mode: prefs.scanSpeed,
         signal: ac.signal,
         onProgress: (loaded, page) => {
           setScanState((prev) => ({
@@ -480,6 +544,15 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
             phase: 'following',
             followingLoaded: loaded,
             currentPage: page,
+            cooldownSec: undefined,
+          }));
+        },
+        onCooldown: (sec, loaded) => {
+          setScanState((prev) => ({
+            ...prev,
+            phase: 'cooldown',
+            followingLoaded: loaded,
+            cooldownSec: sec,
           }));
         },
       });
@@ -535,7 +608,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
       parsed.following.length === 0 &&
       parsed.pendingRequests.length === 0
     ) {
-      showToast('Nenhum arquivo JSON válido do Instagram foi reconhecido.');
+      showToast('JSON inválido.');
       return;
     }
 
@@ -557,9 +630,6 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
       parsed.following.length === 0 && parsed.pendingRequests.length > 0
         ? 'pending_requests'
         : 'non_followers',
-    );
-    showToast(
-      `Importado: ${parsed.followers.length} seguidores · ${parsed.following.length} seguindo.`,
     );
   };
 
@@ -625,9 +695,9 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     try {
       const numId = await resolveNumericUserId(live, user);
       await followAccount(live, numId);
-      showToast(`Você voltou a seguir @${user.username}.`);
+      showToast(`@${user.username}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Falha ao seguir conta.');
+      showToast(err instanceof Error ? err.message : 'Error');
     }
   };
 
@@ -644,12 +714,18 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
 
   const resolvedTheme: 'dark' | 'light' =
     prefs.theme === 'auto' ? hostTheme : prefs.theme;
-  const copy = COPY[prefs.locale];
+  const copy = COPY[prefs.locale] || COPY.en;
 
-  const isScanning = scanState.phase === 'followers' || scanState.phase === 'following';
+  const isOnInstagramDomain =
+    typeof window !== 'undefined' && window.location.hostname === 'www.instagram.com';
+  const termsAccepted = Boolean(prefs.acceptedLegalAt) && !reviewingLegal;
+  const isScanning =
+    scanState.phase === 'followers' ||
+    scanState.phase === 'following' ||
+    scanState.phase === 'cooldown';
   const showCoffeeBanner = Date.now() > prefs.coffeePromptDismissedUntil;
 
-  // Minimized Floating Pill Mode
+  // Minimized Floating Pill (keeps Buy Me a Coffee button visible!)
   if (isOpen && isMinimized) {
     const q = queueState;
     const total = q?.items.length ?? 0;
@@ -665,6 +741,16 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
               {done}/{total}
             </span>
           )}
+          <a
+            href={BUY_ME_A_COFFEE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="iu-btn-coffee"
+            title="Buy me a coffee"
+          >
+            <CoffeeIcon size={13} />
+            <span>Coffee</span>
+          </a>
           <button
             type="button"
             class="iu-btn iu-btn-sm iu-btn-primary"
@@ -677,7 +763,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
     );
   }
 
-  if (!isOpen) {
+  if (!isOpen || !prefsLoaded) {
     return null;
   }
 
@@ -702,12 +788,12 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
         }}
       >
         <div class="iu-shell" role="dialog" aria-modal="true" aria-label="Insta Unfollow">
-          {/* Top Bar */}
+          {/* Top Bar — Always shows Brand, Session Status, 5-Language Switcher & Buy Me a Coffee */}
           <header class="iu-topbar">
             <div class="iu-brand">
               <BrandMarkIcon size={24} />
               <span class="iu-brand-title">{copy.brand}</span>
-              {session && (
+              {termsAccepted && session && (
                 <span class="iu-session-badge">
                   {session.profilePicUrl && (
                     <img
@@ -723,32 +809,40 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
             </div>
 
             <div class="iu-topbar-actions">
+              {/* Always-Visible Buy Me a Coffee Button */}
               <a
                 href={BUY_ME_A_COFFEE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="iu-btn iu-btn-ghost iu-btn-sm"
+                class="iu-btn-coffee"
               >
-                <CoffeeIcon />
+                <CoffeeIcon size={14} />
                 <span>{copy.coffee.button}</span>
               </a>
 
-              <button
-                type="button"
-                class="iu-btn iu-btn-ghost iu-btn-sm"
-                onClick={() =>
-                  void updatePrefs({ locale: prefs.locale === 'pt_BR' ? 'en' : 'pt_BR' })
+              {/* 5-Language Selector (PT-BR, EN, ES, ZH-CN, RU) */}
+              <select
+                class="iu-select-compact"
+                value={prefs.locale}
+                aria-label="Language"
+                onChange={(e) =>
+                  void updatePrefs({
+                    locale: (e.currentTarget as HTMLSelectElement).value as Locale,
+                  })
                 }
-                title="Idioma / Language"
               >
-                {prefs.locale === 'pt_BR' ? 'PT' : 'EN'}
-              </button>
+                {LOCALE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
               <button
                 type="button"
                 class="iu-btn iu-btn-ghost iu-btn-sm"
                 onClick={cycleTheme}
-                title="Tema: Auto / Dark / Light"
+                title="Theme: Auto / Dark / Light"
               >
                 {prefs.theme === 'auto' ? 'Auto' : prefs.theme === 'dark' ? 'Dark' : 'Light'}
               </button>
@@ -767,337 +861,446 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
                 type="button"
                 class="iu-btn iu-btn-ghost iu-btn-sm"
                 onClick={() => setIsOpen(false)}
-                aria-label="Fechar"
+                aria-label="Close"
               >
                 <CloseIcon />
               </button>
             </div>
           </header>
 
-          {/* Main Workspace */}
-          {!session ? (
-            <div class="iu-empty">
-              <h2>{copy.noSessionTitle}</h2>
-              <p>{copy.noSessionBody}</p>
-            </div>
+          {/* STAGE 1: Welcome + Terms of Use & Privacy Policy Consent */}
+          {!termsAccepted ? (
+            <WelcomeLegalGate
+              copy={copy}
+              onAcceptLegal={() => {
+                setReviewingLegal(false);
+                void updatePrefs({ acceptedLegalAt: Date.now() });
+                void refreshAccountContext();
+              }}
+            />
+          ) : /* STAGE 2: Verify user is on www.instagram.com */ !isOnInstagramDomain ? (
+            <ContextDetectionGate
+              copy={copy}
+              isOnInstagram={false}
+              onOpenInstagram={() => {
+                window.location.href = 'https://www.instagram.com/?iu_studio=1';
+              }}
+            />
+          ) : /* STAGE 3: Verify user is signed in on Instagram */ !session ? (
+            <ContextDetectionGate
+              copy={copy}
+              isOnInstagram={true}
+              onRecheckLogin={() => void refreshAccountContext()}
+            />
           ) : (
-            <main class="iu-body">
-              {/* Hero Scope & Primary Scan Controls */}
-              <div class="iu-hero-row">
-                <div class="iu-hero-meta">
-                  <h1>
-                    {session.username ? `@${session.username}` : copy.subtitle}
-                  </h1>
-                  <div class="iu-hero-sub">
-                    {isScanning ? (
-                      <span class="iu-mono">
-                        {scanState.phase === 'followers'
-                          ? copy.scanningFollowers(scanState.followersLoaded, scanState.currentPage)
-                          : copy.scanningFollowing(scanState.followingLoaded, scanState.currentPage)}
-                      </span>
-                    ) : scanState.phase === 'error' ? (
-                      <span style={{ color: 'var(--danger-ink)' }}>{scanState.errorMessage}</span>
-                    ) : currentSnapshot ? (
-                      <>
-                        <span>
-                          Snapshot: {new Date(currentSnapshot.createdAt).toLocaleString()} (
-                          {currentSnapshot.source === 'json_import' ? 'JSON' : 'API v1'})
-                        </span>
-                        {temporalDiff && temporalDiff.lostFollowers.length > 0 && (
-                          <button
-                            type="button"
-                            class="iu-diff-pill"
-                            onClick={() => setActiveTab('lost_followers')}
-                          >
-                            −{temporalDiff.lostFollowers.length} deixaram de seguir desde a análise anterior
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <span>{copy.subtitle}</span>
-                    )}
+            /* STAGE 4: Authenticated on Instagram -> Gradual Safe Scan & Rich API Filters */
+            <>
+              <main class="iu-body">
+                {/* Hero Scope & Gradual Safe Scan Controls */}
+                <div class="iu-hero-row">
+                  <div class="iu-hero-meta">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <h1>{session.username ? `@${session.username}` : copy.subtitle}</h1>
+                      <span class="iu-pill iu-pill-safe">{copy.onboarding.readyBadge}</span>
+                    </div>
 
-                    {toastMessage && (
-                      <span style={{ color: 'var(--safe-ink)', fontWeight: 500 }}>
-                        · {toastMessage}
-                      </span>
+                    <div class="iu-hero-sub">
+                      {scanState.phase === 'cooldown' ? (
+                        <span class="iu-num" style={{ color: 'var(--warn-ink)' }}>
+                          {copy.scan.scanningCooldown(
+                            scanState.cooldownSec ?? 5,
+                            scanState.followersLoaded + scanState.followingLoaded,
+                          )}
+                        </span>
+                      ) : isScanning ? (
+                        <span class="iu-num">
+                          {scanState.phase === 'followers'
+                            ? copy.scan.scanningFollowers(
+                                scanState.followersLoaded,
+                                scanState.currentPage,
+                              )
+                            : copy.scan.scanningFollowing(
+                                scanState.followingLoaded,
+                                scanState.currentPage,
+                              )}
+                        </span>
+                      ) : scanState.phase === 'error' ? (
+                        <span style={{ color: 'var(--danger-ink)' }}>{scanState.errorMessage}</span>
+                      ) : currentSnapshot ? (
+                        <>
+                          <span>
+                            Snapshot: {new Date(currentSnapshot.createdAt).toLocaleString()} (
+                            {currentSnapshot.source === 'json_import' ? 'JSON' : 'API v1'})
+                          </span>
+                          {temporalDiff && temporalDiff.lostFollowers.length > 0 && (
+                            <button
+                              type="button"
+                              class="iu-diff-pill"
+                              onClick={() => setActiveTab('lost_followers')}
+                            >
+                              {copy.scan.lostSinceLast(temporalDiff.lostFollowers.length)}
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <span>{copy.scan.gradualMode}</span>
+                      )}
+
+                      {toastMessage && (
+                        <span style={{ color: 'var(--safe-ink)', fontWeight: 500 }}>
+                          · {toastMessage}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      multiple
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        void handleImportJsonFiles((e.currentTarget as HTMLInputElement).files);
+                        (e.currentTarget as HTMLInputElement).value = '';
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      class="iu-btn"
+                      disabled={isScanning}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {copy.scan.importJsonBtn}
+                    </button>
+
+                    {isScanning ? (
+                      <button
+                        type="button"
+                        class="iu-btn iu-btn-danger"
+                        onClick={() => scanAbortRef.current?.abort()}
+                      >
+                        {copy.scan.cancelScan}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        class="iu-btn iu-btn-primary"
+                        onClick={() => void handleStartApiScan()}
+                      >
+                        {currentSnapshot ? copy.scan.rescanBtn : copy.scan.scanGradualBtn}
+                      </button>
                     )}
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".json,application/json"
-                    multiple
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      void handleImportJsonFiles((e.currentTarget as HTMLInputElement).files);
-                      (e.currentTarget as HTMLInputElement).value = '';
-                    }}
+                {/* Unified KPI & Proportion Ledger */}
+                {matrix && (
+                  <ProportionBar
+                    copy={copy}
+                    followingCount={matrix.following.length}
+                    followersCount={matrix.followers.length}
+                    mutualsCount={matrix.mutuals.length}
+                    nonFollowersCount={matrix.nonFollowers.length}
+                    whitelistedCount={whitelistMap.size}
+                    actions24h={actions24h}
+                    dailySoftLimit={prefs.queueConfig.dailySoftLimit}
+                    onSelectCategory={(cat) => setActiveTab(cat)}
                   />
+                )}
 
-                  <button
-                    type="button"
-                    class="iu-btn"
-                    disabled={isScanning}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    {copy.importJsonButton}
-                  </button>
-
-                  {isScanning ? (
-                    <button
-                      type="button"
-                      class="iu-btn iu-btn-danger"
-                      onClick={() => scanAbortRef.current?.abort()}
-                    >
-                      {copy.cancelScan}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      class="iu-btn iu-btn-primary"
-                      onClick={() => void handleStartApiScan()}
-                    >
-                      {currentSnapshot ? copy.rescanButton : copy.scanButton}
-                    </button>
-                  )}
+                {/* Navigation Tabs */}
+                <div class="iu-tabs-row">
+                  <nav class="iu-tabs" aria-label="Categories">
+                    {(
+                      [
+                        ['non_followers', matrix?.nonFollowers.length ?? 0],
+                        ['followers', matrix?.followers.length ?? 0],
+                        ['fans', matrix?.fans.length ?? 0],
+                        ['mutuals', matrix?.mutuals.length ?? 0],
+                        ['whitelisted', whitelistMap.size],
+                        ...(temporalDiff && temporalDiff.lostFollowers.length > 0
+                          ? ([['lost_followers', temporalDiff.lostFollowers.length]] as const)
+                          : []),
+                        ...(matrix && matrix.pendingRequests.length > 0
+                          ? ([['pending_requests', matrix.pendingRequests.length]] as const)
+                          : []),
+                        ['history', auditLogs.length],
+                        ['settings', null],
+                      ] as Array<[ActiveView, number | null]>
+                    ).map(([tabKey, count]) => (
+                      <button
+                        key={tabKey}
+                        type="button"
+                        class="iu-tab"
+                        data-active={activeTab === tabKey ? 'true' : 'false'}
+                        onClick={() => setActiveTab(tabKey)}
+                      >
+                        <span>{copy.tabs[tabKey]}</span>
+                        {count !== null && <span class="iu-tab-count">{count}</span>}
+                      </button>
+                    ))}
+                  </nav>
                 </div>
-              </div>
 
-              {/* Unified KPI & Proportion Ledger */}
-              {matrix && (
-                <ProportionBar
-                  copy={copy}
-                  followingCount={matrix.following.length}
-                  followersCount={matrix.followers.length}
-                  mutualsCount={matrix.mutuals.length}
-                  nonFollowersCount={matrix.nonFollowers.length}
-                  whitelistedCount={whitelistMap.size}
-                  actions24h={actions24h}
-                  dailySoftLimit={prefs.queueConfig.dailySoftLimit}
-                  onSelectCategory={(cat) => setActiveTab(cat)}
-                />
-              )}
+                {/* Tab Content */}
+                {activeTab === 'settings' ? (
+                  <SettingsView
+                    copy={copy}
+                    scanSpeed={prefs.scanSpeed}
+                    config={prefs.queueConfig}
+                    onChangeScanSpeed={(mode: ScanSpeedMode) => void updatePrefs({ scanSpeed: mode })}
+                    onChange={(nextCfg: QueueConfig) => void updatePrefs({ queueConfig: nextCfg })}
+                    onReviewLegal={() => setReviewingLegal(true)}
+                  />
+                ) : activeTab === 'history' ? (
+                  <HistoryView
+                    copy={copy}
+                    logs={auditLogs}
+                    onFollowBackSingle={(u) => void handleFollowBackSingle(u)}
+                  />
+                ) : !currentSnapshot && activeTab !== 'whitelisted' ? (
+                  <div class="iu-empty">
+                    <h2>{copy.scan.emptyScanTitle}</h2>
+                    <p>{copy.scan.emptyScanBody}</p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Search, Full API Metadata Filters, Sorting & Bulk Toolbar */}
+                    <div class="iu-toolbar">
+                      <div class="iu-search-box">
+                        <span class="iu-search-icon">
+                          <SearchIcon />
+                        </span>
+                        <input
+                          type="search"
+                          class="iu-input"
+                          placeholder={copy.filters.searchPlaceholder}
+                          value={searchQuery}
+                          onInput={(e) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
+                        />
+                      </div>
 
-              {/* Navigation Tabs */}
-              <div class="iu-tabs-row">
-                <nav class="iu-tabs" aria-label="Categorias">
-                  {(
-                    [
-                      ['non_followers', matrix?.nonFollowers.length ?? 0],
-                      ['followers', matrix?.followers.length ?? 0],
-                      ['fans', matrix?.fans.length ?? 0],
-                      ['mutuals', matrix?.mutuals.length ?? 0],
-                      ['whitelisted', whitelistMap.size],
-                      ...(temporalDiff && temporalDiff.lostFollowers.length > 0
-                        ? ([['lost_followers', temporalDiff.lostFollowers.length]] as const)
-                        : []),
-                      ...(matrix && matrix.pendingRequests.length > 0
-                        ? ([['pending_requests', matrix.pendingRequests.length]] as const)
-                        : []),
-                      ['history', auditLogs.length],
-                      ['settings', null],
-                    ] as Array<[ActiveView, number | null]>
-                  ).map(([tabKey, count]) => (
-                    <button
-                      key={tabKey}
-                      type="button"
-                      class="iu-tab"
-                      data-active={activeTab === tabKey ? 'true' : 'false'}
-                      onClick={() => setActiveTab(tabKey)}
-                    >
-                      <span>{copy.tabs[tabKey]}</span>
-                      {count !== null && <span class="iu-tab-count">{count}</span>}
-                    </button>
-                  ))}
-                </nav>
-              </div>
+                      <div class="iu-chip-group">
+                        <select
+                          class="iu-select-compact"
+                          value={verifiedFilter}
+                          onChange={(e) =>
+                            setVerifiedFilter(
+                              (e.currentTarget as HTMLSelectElement).value as VerifiedFilter,
+                            )
+                          }
+                        >
+                          <option value="hide_verified">{copy.filters.hideVerified}</option>
+                          <option value="all">{copy.filters.verifiedAll}</option>
+                          <option value="only_verified">{copy.filters.onlyVerified}</option>
+                        </select>
 
-              {/* Tab Content */}
-              {activeTab === 'settings' ? (
-                <SettingsView
-                  copy={copy}
-                  config={prefs.queueConfig}
-                  onChange={(nextCfg: QueueConfig) => void updatePrefs({ queueConfig: nextCfg })}
-                />
-              ) : activeTab === 'history' ? (
-                <HistoryView
-                  copy={copy}
-                  logs={auditLogs}
-                  onFollowBackSingle={(u) => void handleFollowBackSingle(u)}
-                />
-              ) : !currentSnapshot && activeTab !== 'whitelisted' ? (
-                <div class="iu-empty">
-                  <h2>{copy.emptyScanTitle}</h2>
-                  <p>{copy.emptyScanBody}</p>
-                </div>
-              ) : (
-                <>
-                  {/* Search, Smart Filters & Export Toolbar */}
-                  <div class="iu-toolbar">
-                    <div class="iu-search-box">
-                      <span class="iu-search-icon">
-                        <SearchIcon />
-                      </span>
-                      <input
-                        type="search"
-                        class="iu-input"
-                        placeholder={copy.filters.searchPlaceholder}
-                        value={searchQuery}
-                        onInput={(e) => setSearchQuery((e.currentTarget as HTMLInputElement).value)}
-                      />
+                        <select
+                          class="iu-select-compact"
+                          value={privacyFilter}
+                          onChange={(e) =>
+                            setPrivacyFilter(
+                              (e.currentTarget as HTMLSelectElement).value as PrivacyFilter,
+                            )
+                          }
+                        >
+                          <option value="all">{copy.filters.privacyAll}</option>
+                          <option value="public_only">{copy.filters.publicOnly}</option>
+                          <option value="private_only">{copy.filters.privateOnly}</option>
+                        </select>
+
+                        <select
+                          class="iu-select-compact"
+                          value={avatarFilter}
+                          onChange={(e) =>
+                            setAvatarFilter(
+                              (e.currentTarget as HTMLSelectElement).value as AvatarFilter,
+                            )
+                          }
+                        >
+                          <option value="all">{copy.filters.avatarAll}</option>
+                          <option value="no_avatar">{copy.filters.onlyNoAvatar}</option>
+                          <option value="with_avatar">{copy.filters.withAvatarOnly}</option>
+                        </select>
+
+                        <select
+                          class="iu-select-compact"
+                          value={storyFilter}
+                          onChange={(e) =>
+                            setStoryFilter(
+                              (e.currentTarget as HTMLSelectElement).value as StoryFilter,
+                            )
+                          }
+                        >
+                          <option value="all">{copy.filters.storyAll}</option>
+                          <option value="active_story">{copy.filters.activeStoryOnly}</option>
+                          <option value="no_story">{copy.filters.noStoryOnly}</option>
+                        </select>
+
+                        <select
+                          class="iu-select-compact"
+                          value={sortMode}
+                          onChange={(e) =>
+                            setSortMode((e.currentTarget as HTMLSelectElement).value as SortMode)
+                          }
+                        >
+                          <option value="ig_recent">{copy.filters.sortIgRecent}</option>
+                          <option value="ig_oldest">{copy.filters.sortIgOldest}</option>
+                          <option value="username_asc">{copy.filters.sortUserAsc}</option>
+                          <option value="username_desc">{copy.filters.sortUserDesc}</option>
+                          <option value="name_asc">{copy.filters.sortNameAsc}</option>
+                        </select>
+                      </div>
                     </div>
 
-                    <div class="iu-chip-group">
-                      <button
-                        type="button"
-                        class="iu-chip"
-                        data-on={hideVerified ? 'true' : 'false'}
-                        onClick={() => setHideVerified((v) => !v)}
-                      >
-                        {copy.filters.hideVerified}
-                      </button>
-
-                      <button
-                        type="button"
-                        class="iu-chip"
-                        data-on={hideFavorites ? 'true' : 'false'}
-                        onClick={() => setHideFavorites((v) => !v)}
-                      >
-                        {copy.filters.onlyNonFavorites}
-                      </button>
-
-                      <button
-                        type="button"
-                        class="iu-chip"
-                        data-on={onlyNoAvatar ? 'true' : 'false'}
-                        onClick={() => setOnlyNoAvatar((v) => !v)}
-                      >
-                        {copy.filters.onlyNoAvatar}
-                      </button>
-
-                      <button
-                        type="button"
-                        class="iu-chip"
-                        data-on={hidePrivate ? 'true' : 'false'}
-                        onClick={() => setHidePrivate((v) => !v)}
-                      >
-                        {copy.filters.hidePrivate}
-                      </button>
-
-                      <button
-                        type="button"
-                        class="iu-chip"
-                        onClick={() => {
-                          if (selectedIds.size === filteredUsers.length && filteredUsers.length > 0) {
-                            setSelectedIds(new Set());
-                          } else {
-                            setSelectedIds(new Set(filteredUsers.map((u) => u.id)));
-                          }
-                        }}
-                      >
-                        {selectedIds.size > 0 && selectedIds.size === filteredUsers.length
-                          ? copy.filters.clearSelection
-                          : `${copy.filters.selectVisible} (${filteredUsers.length})`}
-                      </button>
-
-                      {selectedIds.size > 0 && (
+                    {/* Secondary Quick Chips & Selection / Export Controls */}
+                    <div class="iu-toolbar" style={{ marginTop: '-4px' }}>
+                      <div class="iu-chip-group">
                         <button
                           type="button"
                           class="iu-chip"
-                          onClick={() => void handleBulkProtect(activeTab !== 'whitelisted')}
+                          data-on={hideFavorites ? 'true' : 'false'}
+                          onClick={() => setHideFavorites((v) => !v)}
                         >
-                          <ShieldIcon size={13} />
-                          <span>
-                            {activeTab === 'whitelisted'
-                              ? copy.filters.unprotectSelected
-                              : copy.filters.protectSelected}
-                          </span>
+                          {copy.filters.hideFavorites}
                         </button>
-                      )}
 
-                      {filteredUsers.length > 0 && (
-                        <>
-                          <button
-                            type="button"
-                            class="iu-chip"
-                            onClick={async () => {
-                              await navigator.clipboard.writeText(exportUsersAsTxt(filteredUsers));
-                              showToast(copy.filters.copiedToast);
-                            }}
-                          >
-                            {copy.filters.copyUsernames}
-                          </button>
-                          <button
-                            type="button"
-                            class="iu-chip"
-                            onClick={() =>
-                              triggerFileDownload(
-                                `insta-unfollow-${activeTab}.csv`,
-                                exportUsersAsCsv(filteredUsers),
-                                'text/csv;charset=utf-8',
-                              )
+                        <button
+                          type="button"
+                          class="iu-chip"
+                          data-on={onlyNoFullName ? 'true' : 'false'}
+                          onClick={() => setOnlyNoFullName((v) => !v)}
+                        >
+                          {copy.filters.onlyNoFullName}
+                        </button>
+
+                        <button
+                          type="button"
+                          class="iu-chip"
+                          onClick={resetAllFilters}
+                        >
+                          {copy.filters.resetFilters}
+                        </button>
+                      </div>
+
+                      <div class="iu-chip-group">
+                        <button
+                          type="button"
+                          class="iu-chip"
+                          onClick={() => {
+                            if (
+                              selectedIds.size === filteredUsers.length &&
+                              filteredUsers.length > 0
+                            ) {
+                              setSelectedIds(new Set());
+                            } else {
+                              setSelectedIds(new Set(filteredUsers.map((u) => u.id)));
                             }
-                          >
-                            {copy.filters.exportCsv}
-                          </button>
+                          }}
+                        >
+                          {selectedIds.size > 0 && selectedIds.size === filteredUsers.length
+                            ? copy.filters.clearSelection
+                            : `${copy.filters.selectVisible} (${filteredUsers.length})`}
+                        </button>
+
+                        {selectedIds.size > 0 && (
                           <button
                             type="button"
                             class="iu-chip"
-                            onClick={() =>
-                              triggerFileDownload(
-                                `insta-unfollow-${activeTab}.json`,
-                                exportUsersAsJson(filteredUsers),
-                                'application/json;charset=utf-8',
-                              )
-                            }
+                            onClick={() => void handleBulkProtect(activeTab !== 'whitelisted')}
                           >
-                            {copy.filters.exportJson}
+                            <ShieldIcon size={13} />
+                            <span>
+                              {activeTab === 'whitelisted'
+                                ? copy.filters.unprotectSelected
+                                : copy.filters.protectSelected}
+                            </span>
                           </button>
-                        </>
-                      )}
+                        )}
+
+                        {filteredUsers.length > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              class="iu-chip"
+                              onClick={async () => {
+                                await navigator.clipboard.writeText(exportUsersAsTxt(filteredUsers));
+                                showToast(copy.filters.copiedToast);
+                              }}
+                            >
+                              {copy.filters.copyUsernames}
+                            </button>
+                            <button
+                              type="button"
+                              class="iu-chip"
+                              onClick={() =>
+                                triggerFileDownload(
+                                  `insta-unfollow-${activeTab}.csv`,
+                                  exportUsersAsCsv(filteredUsers),
+                                  'text/csv;charset=utf-8',
+                                )
+                              }
+                            >
+                              CSV
+                            </button>
+                            <button
+                              type="button"
+                              class="iu-chip"
+                              onClick={() =>
+                                triggerFileDownload(
+                                  `insta-unfollow-${activeTab}.json`,
+                                  exportUsersAsJson(filteredUsers),
+                                  'application/json;charset=utf-8',
+                                )
+                              }
+                            >
+                              JSON
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Virtualized Account List */}
-                  <VirtualUserList
-                    users={filteredUsers}
-                    selectedIds={selectedIds}
-                    whitelistedIds={whitelistSet}
-                    copy={copy}
-                    onToggleSelect={handleToggleSelect}
-                    onToggleProtect={(u) => void handleToggleProtectSingle(u)}
-                  />
-                </>
-              )}
-            </main>
+                    {/* Virtualized Account List */}
+                    <VirtualUserList
+                      users={filteredUsers}
+                      selectedIds={selectedIds}
+                      whitelistedIds={whitelistSet}
+                      copy={copy}
+                      onToggleSelect={handleToggleSelect}
+                      onToggleProtect={(u) => void handleToggleProtectSingle(u)}
+                    />
+                  </>
+                )}
+              </main>
+
+              {/* Live Queue / Bulk Action Dock */}
+              <QueueDock
+                copy={copy}
+                activeTab={activeTab}
+                selectedCount={selectedIds.size}
+                queueState={queueState}
+                queueConfig={prefs.queueConfig}
+                showCoffeeBanner={showCoffeeBanner}
+                onDismissCoffee={() =>
+                  void updatePrefs({
+                    coffeePromptDismissedUntil: Date.now() + 30 * 24 * 60 * 60 * 1000,
+                  })
+                }
+                onRequestStartQueue={handleStartQueue}
+                onPauseQueue={() => controllerRef.current?.pause()}
+                onResumeQueue={() => controllerRef.current?.resume()}
+                onStopQueue={() => {
+                  controllerRef.current?.stopAndClear();
+                  if (session) void clearQueueState(session.userId);
+                }}
+                onMinimize={() => setIsMinimized(true)}
+              />
+            </>
           )}
-
-          {/* Live Queue / Bulk Action Dock */}
-          <QueueDock
-            copy={copy}
-            activeTab={activeTab}
-            selectedCount={selectedIds.size}
-            queueState={queueState}
-            queueConfig={prefs.queueConfig}
-            showCoffeeBanner={showCoffeeBanner}
-            onDismissCoffee={() =>
-              void updatePrefs({
-                coffeePromptDismissedUntil: Date.now() + 30 * 24 * 60 * 60 * 1000,
-              })
-            }
-            onRequestStartQueue={handleStartQueue}
-            onPauseQueue={() => controllerRef.current?.pause()}
-            onResumeQueue={() => controllerRef.current?.resume()}
-            onStopQueue={() => {
-              controllerRef.current?.stopAndClear();
-              if (session) void clearQueueState(session.userId);
-            }}
-            onMinimize={() => setIsMinimized(true)}
-          />
 
           {/* Authorship & Open-Source Attribution Footer */}
           <footer class="iu-footer">

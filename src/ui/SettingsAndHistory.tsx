@@ -5,17 +5,33 @@
  */
 
 import { SAFETY_PRESETS } from '../core/queue-engine';
-import type { AuditLogEntry, IgUser, QueueConfig, SafetyPreset } from '../core/types';
-import type { CopyDictionary } from '../i18n/translations';
+import type {
+  AuditLogEntry,
+  IgUser,
+  QueueConfig,
+  SafetyPreset,
+  ScanSpeedMode,
+} from '../core/types';
+import type { TranslationSchema } from '../i18n/translations';
 import { ExternalIcon } from './icons';
 
 interface SettingsViewProps {
-  copy: CopyDictionary;
+  copy: TranslationSchema;
+  scanSpeed: ScanSpeedMode;
   config: QueueConfig;
+  onChangeScanSpeed: (mode: ScanSpeedMode) => void;
   onChange: (next: QueueConfig) => void;
+  onReviewLegal: () => void;
 }
 
-export function SettingsView({ copy, config, onChange }: SettingsViewProps) {
+export function SettingsView({
+  copy,
+  scanSpeed,
+  config,
+  onChangeScanSpeed,
+  onChange,
+  onReviewLegal,
+}: SettingsViewProps) {
   const handlePresetChange = (preset: SafetyPreset) => {
     if (preset === 'custom') {
       onChange({ ...config, preset: 'custom' });
@@ -31,6 +47,35 @@ export function SettingsView({ copy, config, onChange }: SettingsViewProps) {
 
   return (
     <div class="iu-scroll-pane">
+      {/* Gradual List Scan Cadence */}
+      <div class="iu-settings-row">
+        <div>
+          <div style={{ fontWeight: 500, fontSize: '15px', marginBottom: '4px' }}>
+            {copy.settings.scanSectionTitle}
+          </div>
+          <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
+            {copy.settings.scanSectionDesc}
+          </div>
+        </div>
+
+        <div class="iu-settings-panel">
+          <div class="iu-field">
+            <select
+              value={scanSpeed}
+              onChange={(e) =>
+                onChangeScanSpeed(
+                  (e.currentTarget as HTMLSelectElement).value as ScanSpeedMode,
+                )
+              }
+            >
+              <option value="gradual">{copy.scan.gradualMode}</option>
+              <option value="standard">{copy.scan.standardMode}</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Removal Queue Cadence */}
       <div class="iu-settings-row">
         <div>
           <div style={{ fontWeight: 500, fontSize: '15px', marginBottom: '4px' }}>
@@ -121,13 +166,14 @@ export function SettingsView({ copy, config, onChange }: SettingsViewProps) {
         </div>
       </div>
 
+      {/* Automatic Shields */}
       <div class="iu-settings-row">
         <div>
           <div style={{ fontWeight: 500, fontSize: '15px', marginBottom: '4px' }}>
-            Proteções automáticas
+            {copy.settings.autoShieldsTitle}
           </div>
           <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
-            Regras aplicadas imediatamente antes de cada ação da fila.
+            {copy.settings.autoShieldsDesc}
           </div>
         </div>
 
@@ -198,7 +244,8 @@ export function SettingsView({ copy, config, onChange }: SettingsViewProps) {
         </div>
       </div>
 
-      <div class="iu-settings-row" style={{ borderBottom: 'none' }}>
+      {/* Privacy & Legal */}
+      <div class="iu-settings-row">
         <div>
           <div style={{ fontWeight: 500, fontSize: '15px', marginBottom: '4px' }}>
             {copy.settings.privacyTitle}
@@ -208,7 +255,7 @@ export function SettingsView({ copy, config, onChange }: SettingsViewProps) {
 
         <div class="iu-settings-panel">
           <div style={{ fontSize: '13px', color: 'var(--muted)', lineHeight: 1.55 }}>
-            <strong style={{ color: 'var(--text)' }}>Insta Unfollow v1.0.0</strong>
+            <strong style={{ color: 'var(--text)' }}>Insta Unfollow v1.1.0</strong>
             <br />
             Copyright © 2026{' '}
             <a
@@ -218,8 +265,13 @@ export function SettingsView({ copy, config, onChange }: SettingsViewProps) {
               style={{ color: 'var(--text)' }}
             >
               Diego Oris (diegooris.ch)
-            </a>
-            . Distribuído gratuitamente sob licença GNU GPL-3.0.
+            </a>{' '}
+            · GNU GPL-3.0
+          </div>
+          <div>
+            <button type="button" class="iu-btn iu-btn-sm" onClick={onReviewLegal}>
+              {copy.settings.reviewTermsBtn}
+            </button>
           </div>
         </div>
       </div>
@@ -228,7 +280,7 @@ export function SettingsView({ copy, config, onChange }: SettingsViewProps) {
 }
 
 interface HistoryViewProps {
-  copy: CopyDictionary;
+  copy: TranslationSchema;
   logs: AuditLogEntry[];
   onFollowBackSingle: (user: IgUser) => void;
 }
@@ -237,8 +289,8 @@ export function HistoryView({ copy, logs, onFollowBackSingle }: HistoryViewProps
   if (logs.length === 0) {
     return (
       <div class="iu-empty">
-        <h2>Nenhuma ação registrada ainda</h2>
-        <p>Cada unfollow, remoção de seguidor ou simulação executada aparecerá aqui com horário exato.</p>
+        <h2>{copy.history.emptyTitle}</h2>
+        <p>{copy.history.emptyBody}</p>
       </div>
     );
   }
@@ -249,10 +301,10 @@ export function HistoryView({ copy, logs, onFollowBackSingle }: HistoryViewProps
         const dt = new Date(entry.timestamp).toLocaleString();
         const actionLabel =
           entry.action === 'unfollow'
-            ? 'Unfollow'
+            ? copy.history.actionUnfollow
             : entry.action === 'remove_follower'
-              ? 'Seguidor removido'
-              : 'Seguido';
+              ? copy.history.actionRemoveFollower
+              : copy.history.actionFollow;
 
         return (
           <div

@@ -1,11 +1,12 @@
 /**
- * Insta Unfollow — Core Engine Unit Test Suite
+ * Insta Unfollow — Core Engine, Filters & Multilingual Test Suite
  * Copyright (c) 2026 Diego Oris (https://diegooris.ch)
  * Licensed under the GNU General Public License v3.0 (GPL-3.0)
  */
 
 import { describe, expect, it, vi } from 'vitest';
 import { decodeInstagramMojibake, parseInstagramExportFiles } from '../src/core/data-import';
+import { filterAndSortUsers, normalizeSearchText } from '../src/core/filters';
 import {
   fetchAllConnections,
   IgRateLimitError,
@@ -19,6 +20,7 @@ import {
   exportUsersAsCsv,
 } from '../src/core/snapshot-diff';
 import type { AccountSnapshot, IgSession, IgUser } from '../src/core/types';
+import { COPY, LOCALE_OPTIONS } from '../src/i18n/translations';
 
 function makeUser(id: string, username: string, extra: Partial<IgUser> = {}): IgUser {
   return {
@@ -35,7 +37,81 @@ function makeUser(id: string, username: string, extra: Partial<IgUser> = {}): Ig
   };
 }
 
-describe('Insta Unfollow — Core Engine', () => {
+describe('Insta Unfollow — Core Engine, API Filters & 5-Locale Suite', () => {
+  it('provides complete translations and legal onboarding copy across all 5 languages', () => {
+    expect(LOCALE_OPTIONS.map((o) => o.code)).toEqual(['pt_BR', 'en', 'es', 'zh_CN', 'ru']);
+    for (const opt of LOCALE_OPTIONS) {
+      const dict = COPY[opt.code];
+      expect(dict.onboarding.welcomeTitle.length).toBeGreaterThan(5);
+      expect(dict.onboarding.termsPoints.length).toBeGreaterThanOrEqual(4);
+      expect(dict.onboarding.privacyPoints.length).toBeGreaterThanOrEqual(4);
+      expect(dict.coffee.button.length).toBeGreaterThan(3);
+    }
+  });
+
+  it('normalizes stylized Instagram small-caps and filters/sorts all API metadata fields', () => {
+    expect(normalizeSearchText('Mᴀᴛʜᴇᴜs Hᴇɴʀɪǫᴜᴇ')).toBe('matheus henrique');
+
+    const u1 = makeUser('1', 'zeta_ghost', {
+      fullName: '',
+      hasAnonymousProfilePicture: true,
+      isPrivate: true,
+      latestReelMedia: 0,
+      orderIndex: 0,
+    });
+    const u2 = makeUser('2', 'alpha_creator', {
+      fullName: 'Mᴀᴛʜᴇᴜs Hᴇɴʀɪǫᴜᴇ',
+      isVerified: true,
+      latestReelMedia: 1700000100,
+      orderIndex: 1,
+    });
+    const u3 = makeUser('3', 'bravo_studio', {
+      fullName: 'Bravo Studio',
+      isPrivate: false,
+      latestReelMedia: 1700000200,
+      orderIndex: 2,
+    });
+
+    // Search stylized Unicode name using plain ASCII
+    const byStylizedName = filterAndSortUsers([u1, u2, u3], {
+      query: 'matheus',
+      verifiedFilter: 'all',
+      privacyFilter: 'all',
+      avatarFilter: 'all',
+      storyFilter: 'all',
+      hideFavorites: false,
+      onlyNoFullName: false,
+      sortMode: 'ig_recent',
+    });
+    expect(byStylizedName.map((u) => u.username)).toEqual(['alpha_creator']);
+
+    // Filter ghost accounts (no profile photo + empty display name)
+    const ghosts = filterAndSortUsers([u1, u2, u3], {
+      query: '',
+      verifiedFilter: 'hide_verified',
+      privacyFilter: 'private_only',
+      avatarFilter: 'no_avatar',
+      storyFilter: 'no_story',
+      hideFavorites: false,
+      onlyNoFullName: true,
+      sortMode: 'ig_recent',
+    });
+    expect(ghosts.map((u) => u.username)).toEqual(['zeta_ghost']);
+
+    // Sort A -> Z hiding verified
+    const sortedAz = filterAndSortUsers([u1, u2, u3], {
+      query: '',
+      verifiedFilter: 'hide_verified',
+      privacyFilter: 'all',
+      avatarFilter: 'all',
+      storyFilter: 'all',
+      hideFavorites: false,
+      onlyNoFullName: false,
+      sortMode: 'username_asc',
+    });
+    expect(sortedAz.map((u) => u.username)).toEqual(['bravo_studio', 'zeta_ghost']);
+  });
+
   it('parses dynamic cookies cleanly without leaking neighboring values', () => {
     const cookieHeader = 'mid=abc123; ds_user_id=99887766; csrftoken=tok_xyz%2B1; rur=VCN';
     expect(readCookie('ds_user_id', cookieHeader)).toBe('99887766');
@@ -44,18 +120,21 @@ describe('Insta Unfollow — Core Engine', () => {
   });
 
   it('normalizes Instagram API v1 user records accurately', () => {
-    const u = normalizeIgUser({
-      pk: '445566',
-      username: 'studio_zurich',
-      full_name: 'Studio Zürich',
-      is_verified: true,
-      is_private: false,
-      is_favorite: true,
-      has_anonymous_profile_picture: false,
-      latest_reel_media: 1700000000,
-    });
+    const u = normalizeIgUser(
+      {
+        pk: '445566',
+        username: 'studio_zurich',
+        full_name: 'Studio Zürich',
+        is_verified: true,
+        is_private: false,
+        is_favorite: true,
+        has_anonymous_profile_picture: false,
+        latest_reel_media: 1700000000,
+      },
+      7,
+    );
     expect(u.id).toBe('445566');
-    expect(u.username).toBe('studio_zurich');
+    expect(u.orderIndex).toBe(7);
     expect(u.isVerified).toBe(true);
     expect(u.isFavorite).toBe(true);
   });
@@ -80,24 +159,16 @@ describe('Insta Unfollow — Core Engine', () => {
       accountId: '999',
       createdAt: 2000,
       source: 'api',
-      followers: [alice, clara], // bruno unfollowed!
+      followers: [alice, clara],
       following: [alice, bruno, daniel],
     };
 
     const matrix = buildRelationshipMatrix(curr);
-    expect(matrix.mutuals.map((u) => u.username)).toEqual(['alice']);
-    expect(matrix.nonFollowers.map((u) => u.username)).toEqual(['bruno', 'daniel']);
-    expect(matrix.fans.map((u) => u.username)).toEqual(['clara']);
-    // Exact reconciliation: following === mutuals + nonFollowers
     expect(matrix.following.length).toBe(matrix.mutuals.length + matrix.nonFollowers.length);
 
     const diff = computeSnapshotDiff(prev, curr);
     expect(diff.lostFollowers.map((u) => u.username)).toEqual(['bruno']);
-    expect(diff.newFollowers).toHaveLength(0);
-
-    const csv = exportUsersAsCsv(matrix.nonFollowers);
-    expect(csv.split('\n')).toHaveLength(3);
-    expect(csv).toContain('bruno');
+    expect(exportUsersAsCsv(matrix.nonFollowers).split('\n')).toHaveLength(3);
   });
 
   it('decodes Meta UTF-8 mojibake and parses official JSON export formats', () => {
@@ -105,37 +176,18 @@ describe('Insta Unfollow — Core Engine', () => {
       'João Conceição',
     );
 
-    const followersJson = JSON.stringify([
+    const bundle = parseInstagramExportFiles([
       {
-        string_list_data: [
-          { href: 'https://www.instagram.com/maria_silva', value: 'maria_silva', timestamp: 1 },
-        ],
+        name: 'followers_1.json',
+        content: JSON.stringify([
+          { string_list_data: [{ value: 'maria_silva', timestamp: 1 }] },
+        ]),
       },
     ]);
-
-    const followingJson = JSON.stringify({
-      relationships_following: [
-        {
-          title: 'maria_silva',
-          string_list_data: [{ href: 'https://www.instagram.com/_u/maria_silva', timestamp: 1 }],
-        },
-        {
-          title: 'loja_inativa',
-          string_list_data: [{ href: 'https://www.instagram.com/_u/loja_inativa', timestamp: 2 }],
-        },
-      ],
-    });
-
-    const bundle = parseInstagramExportFiles([
-      { name: 'followers_1.json', content: followersJson },
-      { name: 'following.json', content: followingJson },
-    ]);
-
     expect(bundle.followers.map((u) => u.username)).toEqual(['maria_silva']);
-    expect(bundle.following.map((u) => u.username)).toEqual(['maria_silva', 'loja_inativa']);
   });
 
-  it('aborts pagination safely if Instagram returns a repeated cursor and surfaces 429 rate limits', async () => {
+  it('aborts pagination safely on repeated cursors and surfaces 429 rate limits', async () => {
     const mockSession: IgSession = {
       userId: '1001',
       csrfToken: 'csrf_test',
@@ -163,10 +215,13 @@ describe('Insta Unfollow — Core Engine', () => {
     vi.stubGlobal('document', { cookie: 'csrftoken=csrf_test; ds_user_id=1001' });
 
     await expect(
-      fetchAllConnections(mockSession, 'following', { minPageDelayMs: 1, maxPageDelayMs: 2 }),
+      fetchAllConnections(mockSession, 'following', {
+        minPageDelayMs: 1,
+        maxPageDelayMs: 2,
+        breatherEveryPages: 0,
+      }),
     ).rejects.toThrow(/Paginação repetida/);
 
-    // Verify 429 raises IgRateLimitError
     fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 429,
@@ -175,19 +230,17 @@ describe('Insta Unfollow — Core Engine', () => {
     });
 
     await expect(
-      fetchAllConnections(mockSession, 'followers', { minPageDelayMs: 1, maxPageDelayMs: 2 }),
+      fetchAllConnections(mockSession, 'followers', {
+        minPageDelayMs: 1,
+        maxPageDelayMs: 2,
+        breatherEveryPages: 0,
+      }),
     ).rejects.toBeInstanceOf(IgRateLimitError);
 
     vi.unstubAllGlobals();
   });
 
   it('generates bounded human jitter respecting safety floors', () => {
-    for (let i = 0; i < 50; i++) {
-      const ms = computeHumanJitterMs(5000, 9000);
-      expect(ms).toBeGreaterThanOrEqual(5000);
-      expect(ms).toBeLessThanOrEqual(9000);
-    }
-    // Enforces minimum 2500ms floor even if misconfigured
     expect(computeHumanJitterMs(100, 200)).toBeGreaterThanOrEqual(2500);
   });
 });

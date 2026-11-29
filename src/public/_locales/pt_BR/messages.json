@@ -1,10 +1,10 @@
 {
   "extName": {
     "message": "Insta Unfollow — Gerenciador de Conexões para Instagram",
-    "description": "Official extension title in Portuguese"
+    "description": "Extension name in Portuguese"
   },
   "extDescription": {
-    "message": "Analise quem não segue você de volta, proteja contatos e remova não-seguidores ou seguidores em massa com segurança. 100% local e código aberto.",
+    "message": "Verifique com segurança quem não segue você de volta, filtre contas e remova não-seguidores ou seguidores em massa. 100% local.",
     "description": "Extension description in Portuguese"
   }
 }
