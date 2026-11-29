@@ -999,6 +999,75 @@ export const STUDIO_STYLES = `
   user-select: none;
 }
 
+/* Interactive Walkthrough & Info Reference Guide */
+.iu-tour-demo-box {
+  background: var(--ground);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.iu-tour-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.iu-tour-dot {
+  width: 22px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.iu-tour-dot[data-active="true"] {
+  background: var(--text);
+  width: 34px;
+}
+
+.iu-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.iu-info-card {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.iu-info-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.iu-info-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.iu-info-example {
+  margin-top: 4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--ground);
+  font-size: 12px;
+  color: var(--faint);
+}
+
 /* Responsive Mobile Support (Firefox Android / Safari iOS / Narrow Windows) */
 @media (max-width: 760px) {
   .iu-backdrop {
@@ -1023,7 +1092,7 @@ export const STUDIO_STYLES = `
     grid-template-columns: 1fr;
     gap: 10px;
   }
-  .iu-field-grid {
+  .iu-field-grid, .iu-info-grid {
     grid-template-columns: 1fr;
   }
 }

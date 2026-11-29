@@ -43,6 +43,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   locale: detectBrowserLocale(),
   theme: 'auto',
   acceptedLegalAt: null,
+  completedTutorialAt: null,
   scanSpeed: 'gradual',
   queueConfig: DEFAULT_QUEUE_CONFIG,
   coffeePromptDismissedUntil: 0,

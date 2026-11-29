@@ -58,15 +58,18 @@ import type {
   UserPreferences,
   VerifiedFilter,
 } from '../core/types';
+import { GUIDE_COPY } from '../i18n/guide-copy';
 import { COPY, LOCALE_OPTIONS } from '../i18n/translations';
 import {
   BrandMarkIcon,
   CloseIcon,
   CoffeeIcon,
+  InfoCircleIcon,
   MinimizeIcon,
   SearchIcon,
   ShieldIcon,
 } from './icons';
+import { FirstTimeWalkthrough, InfoReferenceView } from './InteractiveGuide';
 import { ContextDetectionGate, WelcomeLegalGate } from './OnboardingGate';
 import { ProportionBar } from './ProportionBar';
 import { BUY_ME_A_COFFEE_URL, QueueDock } from './QueueDock';
@@ -76,7 +79,7 @@ import { VirtualUserList } from './VirtualUserList';
 export const GITHUB_REPO_URL = 'https://github.com/D-H-O-R-A/insta-unfollow';
 export const AUTHOR_WEBSITE_URL = 'https://diegooris.ch';
 
-type ActiveView = RelationshipCategory | 'history' | 'settings';
+type ActiveView = RelationshipCategory | 'history' | 'settings' | 'info';
 
 function detectHostTheme(): 'dark' | 'light' {
   try {
@@ -118,6 +121,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [reviewingLegal, setReviewingLegal] = useState(false);
+  const [replayingTour, setReplayingTour] = useState(false);
   const [hostTheme, setHostTheme] = useState<'dark' | 'light'>(() => detectHostTheme());
 
   const [session, setSession] = useState<IgSession | null>(() => detectInstagramSession());
@@ -715,10 +719,12 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
   const resolvedTheme: 'dark' | 'light' =
     prefs.theme === 'auto' ? hostTheme : prefs.theme;
   const copy = COPY[prefs.locale] || COPY.en;
+  const guide = GUIDE_COPY[prefs.locale] || GUIDE_COPY.en;
 
   const isOnInstagramDomain =
     typeof window !== 'undefined' && window.location.hostname === 'www.instagram.com';
   const termsAccepted = Boolean(prefs.acceptedLegalAt) && !reviewingLegal;
+  const shouldShowTour = !prefs.completedTutorialAt || replayingTour;
   const isScanning =
     scanState.phase === 'followers' ||
     scanState.phase === 'following' ||
@@ -809,6 +815,18 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
             </div>
 
             <div class="iu-topbar-actions">
+              {termsAccepted && session && !shouldShowTour && (
+                <button
+                  type="button"
+                  class="iu-btn iu-btn-ghost iu-btn-sm"
+                  onClick={() => setReplayingTour(true)}
+                  title={guide.openTourBtn}
+                >
+                  <InfoCircleIcon size={14} />
+                  <span>{guide.openTourBtn}</span>
+                </button>
+              )}
+
               {/* Always-Visible Buy Me a Coffee Button */}
               <a
                 href={BUY_ME_A_COFFEE_URL}
@@ -891,6 +909,15 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
               copy={copy}
               isOnInstagram={true}
               onRecheckLogin={() => void refreshAccountContext()}
+            />
+          ) : /* STAGE 3.5: First-Time Interactive Step-by-Step Walkthrough (with Skip) */ shouldShowTour ? (
+            <FirstTimeWalkthrough
+              copy={copy}
+              guide={guide}
+              onFinishOrSkip={() => {
+                setReplayingTour(false);
+                void updatePrefs({ completedTutorialAt: Date.now() });
+              }}
             />
           ) : (
             /* STAGE 4: Authenticated on Instagram -> Gradual Safe Scan & Rich API Filters */
@@ -1029,6 +1056,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
                           : []),
                         ['history', auditLogs.length],
                         ['settings', null],
+                        ['info', null],
                       ] as Array<[ActiveView, number | null]>
                     ).map(([tabKey, count]) => (
                       <button
@@ -1038,7 +1066,7 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
                         data-active={activeTab === tabKey ? 'true' : 'false'}
                         onClick={() => setActiveTab(tabKey)}
                       >
-                        <span>{copy.tabs[tabKey]}</span>
+                        <span>{tabKey === 'info' ? guide.tabLabel : copy.tabs[tabKey]}</span>
                         {count !== null && <span class="iu-tab-count">{count}</span>}
                       </button>
                     ))}
@@ -1046,7 +1074,12 @@ export function StudioApp({ initialOpen = false, registerExternalToggle }: Studi
                 </div>
 
                 {/* Tab Content */}
-                {activeTab === 'settings' ? (
+                {activeTab === 'info' ? (
+                  <InfoReferenceView
+                    guide={guide}
+                    onReplayWalkthrough={() => setReplayingTour(true)}
+                  />
+                ) : activeTab === 'settings' ? (
                   <SettingsView
                     copy={copy}
                     scanSpeed={prefs.scanSpeed}

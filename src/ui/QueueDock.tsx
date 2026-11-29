@@ -13,7 +13,7 @@ export const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/diegooris';
 
 interface QueueDockProps {
   copy: TranslationSchema;
-  activeTab: RelationshipCategory | 'history' | 'settings';
+  activeTab: RelationshipCategory | 'history' | 'settings' | 'info';
   selectedCount: number;
   queueState: QueueState | null;
   queueConfig: QueueConfig;
@@ -258,7 +258,12 @@ export function QueueDock(props: QueueDockProps) {
   }
 
   // 4. Selection Action Bar (Only shown on list tabs when accounts are selected)
-  if (selectedCount === 0 || activeTab === 'history' || activeTab === 'settings') {
+  if (
+    selectedCount === 0 ||
+    activeTab === 'history' ||
+    activeTab === 'settings' ||
+    activeTab === 'info'
+  ) {
     return null;
   }
 

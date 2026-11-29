@@ -49,7 +49,7 @@ Os pacotes prontos de instalação para todos os navegadores estão versionados 
 1. **Boas-vindas & Aceite Legal:** ao iniciar pela primeira vez, apresenta os [Termos de Uso](./TERMS.md) e a [Política de Privacidade](./PRIVACY.md) antes de qualquer operação.
 2. **Detecção de Domínio:** verifica automaticamente se você está em `www.instagram.com` (com atalho direto caso esteja em outra aba).
 3. **Detecção de Login:** confirma dinamicamente a sessão autenticada do usuário atual no navegador (sem pedir senha e sem salvar tokens fixos).
-4. **Checagem Gradual & Filtros da API:** libera a paginação gradual com pausas automáticas anti-rate-limit entre lotes de páginas, além de importação opcional do JSON oficial da Meta.
+4. **Tutorial Interativo Passo a Passo + Checagem Gradual:** na primeira entrada após o login, exibe um guia interativo passo a passo com exemplos clicáveis de **Proteger** e **Unfollow** (e botão *Pular tutorial*), além da aba permanente **Info / Guia** explicando cada botão. Em seguida, libera a paginação gradual com pausas automáticas anti-rate-limit e importação opcional do JSON oficial da Meta.
 
 ### Filtros, buscas e recursos disponíveis
 - **5 idiomas nativos integrados:** Português, Inglês, Espanhol, Mandarim (`简体中文`) e Russo (`Русский`).

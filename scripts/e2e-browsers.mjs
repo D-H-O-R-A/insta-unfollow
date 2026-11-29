@@ -318,12 +318,58 @@ async function testChromiumFullInteractiveFlow(workRoot, executablePath) {
     await igPage.waitForFunction(
       () => {
         const host = document.getElementById('insta-unfollow-studio-host');
-        return host?.shadowRoot?.textContent?.includes('Sessão verificada');
+        return host?.shadowRoot?.textContent?.includes('Passo 1 de 5');
       },
       null,
       { timeout: 6000 },
     );
-    console.log('  ✓ Stage 4 (Dynamic login session auto-detected -> Safe Scan unlocked) verified');
+    console.log('  ✓ Stage 3.5 (First-time Interactive Step-by-Step Walkthrough) auto-opened after login');
+
+    // Navigate to Step 3 (Protect interactive demo), test Protect click, then click Skip Tutorial
+    await igPage.evaluate(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      const dots = shadow.querySelectorAll('.iu-tour-dot');
+      dots[2].click(); // Step 3: Protect demo
+    });
+    await igPage.waitForFunction(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      return shadow?.textContent?.includes('@amigo.proximo');
+    });
+    await igPage.evaluate(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      shadow.querySelector('.iu-tour-demo-box .iu-row-actions button').click();
+    });
+    await igPage.waitForFunction(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      return shadow?.textContent?.includes('Conta blindada!');
+    });
+
+    // Click Skip Tutorial button to enter main Studio
+    await igPage.evaluate(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      shadow.querySelector('.iu-gate-wrap button.iu-btn-ghost').click();
+    });
+
+    await igPage.waitForFunction(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      return shadow?.textContent?.includes('Sessão verificada');
+    });
+
+    // Verify Info / Guia tab renders reference explanations
+    await igPage.evaluate(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      const tabs = shadow.querySelectorAll('nav.iu-tabs button.iu-tab');
+      tabs[tabs.length - 1].click(); // Info / Guia tab
+    });
+    await igPage.waitForFunction(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      return shadow?.textContent?.includes('Guia completo de botões e funções');
+    });
+    await igPage.evaluate(() => {
+      const shadow = document.getElementById('insta-unfollow-studio-host').shadowRoot;
+      shadow.querySelectorAll('nav.iu-tabs button.iu-tab')[0].click(); // Back to non_followers
+    });
+    console.log('  ✓ Stage 4 (Interactive Protect Demo, Skip Button, Info Tab & Safe Scan unlocked) verified');
 
     // Trigger Gradual Safe Scan inside Shadow DOM
     await igPage.evaluate(() => {

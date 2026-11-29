@@ -144,6 +144,7 @@ export interface UserPreferences {
   locale: Locale;
   theme: ThemeMode;
   acceptedLegalAt: number | null;
+  completedTutorialAt: number | null;
   scanSpeed: ScanSpeedMode;
   queueConfig: QueueConfig;
   coffeePromptDismissedUntil: number;

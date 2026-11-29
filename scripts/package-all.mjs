@@ -15,7 +15,15 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -112,8 +120,17 @@ createZipFromFolder(ROOT, sourceZip, [
   '.output',
   'dist',
   'downloads',
+  'chrome-extension',
   '.wxt',
   '.git',
 ]);
 console.log('[Insta Unfollow] Packaged -> dist/insta-unfollow-source-code.zip');
+
+// Sync visible local Chrome unpacked folder (`chrome-extension/`) for instant local reloading
+const localChromeUnpacked = join(ROOT, 'chrome-extension');
+if (existsSync(localChromeUnpacked)) {
+  rmSync(localChromeUnpacked, { recursive: true, force: true });
+}
+cpSync(join(OUT_DIR, 'chrome-mv3'), localChromeUnpacked, { recursive: true });
+console.log('[Insta Unfollow] Synced -> chrome-extension/ (ready for chrome://extensions reload)');
 console.log('\n[Insta Unfollow] All browser installer packages built in downloads/ and dist/.');

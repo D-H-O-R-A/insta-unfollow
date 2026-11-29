@@ -20,6 +20,7 @@ import {
   exportUsersAsCsv,
 } from '../src/core/snapshot-diff';
 import type { AccountSnapshot, IgSession, IgUser } from '../src/core/types';
+import { GUIDE_COPY } from '../src/i18n/guide-copy';
 import { COPY, LOCALE_OPTIONS } from '../src/i18n/translations';
 
 function makeUser(id: string, username: string, extra: Partial<IgUser> = {}): IgUser {
@@ -46,6 +47,12 @@ describe('Insta Unfollow — Core Engine, API Filters & 5-Locale Suite', () => {
       expect(dict.onboarding.termsPoints.length).toBeGreaterThanOrEqual(4);
       expect(dict.onboarding.privacyPoints.length).toBeGreaterThanOrEqual(4);
       expect(dict.coffee.button.length).toBeGreaterThan(3);
+
+      const guide = GUIDE_COPY[opt.code];
+      expect(guide.skipBtn.length).toBeGreaterThan(2);
+      expect(guide.steps.protect.bullets.length).toBeGreaterThanOrEqual(3);
+      expect(guide.steps.unfollow.bullets.length).toBeGreaterThanOrEqual(3);
+      expect(guide.infoPage.cards.length).toBeGreaterThanOrEqual(6);
     }
   });
 
