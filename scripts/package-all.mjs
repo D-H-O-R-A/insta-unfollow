@@ -15,7 +15,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -87,6 +87,11 @@ for (const t of TARGETS) {
   execFileSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
 
   const builtFolder = join(OUT_DIR, t.outFolder);
+  // Pretty-print manifest.json with 2-space indentation for clean store auditability
+  const manifestPath = join(builtFolder, 'manifest.json');
+  const parsedManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  writeFileSync(manifestPath, JSON.stringify(parsedManifest, null, 2) + '\n', 'utf8');
+
   const distZip = join(DIST_DIR, t.zipName);
   const dlZip = join(DOWNLOADS_DIR, t.zipName);
 

@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "Insta Unfollow — Follower & Relationship Manager",
-    "description": "Extension name in English"
+    "message": "Insta Unfollow — Follower & Unfollow Manager",
+    "description": "Extension name in English (<= 45 chars)"
   },
   "extDescription": {
     "message": "Safely audit non-followers, filter accounts, and unfollow or remove followers in bulk on Instagram Web. 100% local and open source.",
-    "description": "Extension description in English"
+    "description": "Extension description in English (<= 132 chars)"
   }
 }

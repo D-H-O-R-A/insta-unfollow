@@ -29,7 +29,9 @@
     "build:opera": "wxt build -b opera",
     "build:safari": "wxt build -b safari",
     "zip:all": "node scripts/package-all.mjs",
+    "validate": "node scripts/validate-manifests.mjs",
     "test": "vitest run",
+    "test:e2e": "node scripts/e2e-browsers.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -39,6 +41,8 @@
     "@fontsource/instrument-sans": "^5.1.1",
     "@fontsource/jetbrains-mono": "^5.1.1",
     "@types/node": "^22.10.2",
+    "addons-linter": "^10.16.0",
+    "playwright-core": "^1.65.1",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8",
     "wxt": "^0.19.26"

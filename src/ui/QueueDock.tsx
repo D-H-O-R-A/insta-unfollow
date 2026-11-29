@@ -160,36 +160,57 @@ export function QueueDock(props: QueueDockProps) {
     );
   }
 
-  // 2. Post-Completion Ethical Buy Me a Coffee Card
-  if (
-    queueState?.status === 'completed' &&
-    queueState.succeeded >= 3 &&
-    showCoffeeBanner
-  ) {
-    return (
-      <div class="iu-dock">
-        <div class="iu-coffee-banner" style={{ width: '100%' }}>
-          <div style={{ flex: 1, minWidth: '240px' }}>
-            <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '2px' }}>
-              {copy.coffee.bannerTitle(queueState.succeeded)}
+  // 2. Post-Completion Summary & Optional Ethical Buy Me a Coffee Card
+  if (queueState?.status === 'completed') {
+    const total = queueState.items.length;
+    const processed = queueState.succeeded + queueState.failed + queueState.skipped;
+
+    if (queueState.succeeded >= 3 && showCoffeeBanner) {
+      return (
+        <div class="iu-dock">
+          <div class="iu-coffee-banner" style={{ width: '100%' }}>
+            <div style={{ flex: 1, minWidth: '240px' }}>
+              <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '2px' }}>
+                {copy.coffee.bannerTitle(queueState.succeeded)}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                {copy.coffee.bannerBody}
+              </div>
             </div>
-            <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{copy.coffee.bannerBody}</div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <a
-              href={BUY_ME_A_COFFEE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="iu-btn iu-btn-primary iu-btn-sm"
-            >
-              <CoffeeIcon />
-              <span>{copy.coffee.button}</span>
-            </a>
-            <button type="button" class="iu-btn iu-btn-ghost iu-btn-sm" onClick={onDismissCoffee}>
-              {copy.coffee.dismiss}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <a
+                href={BUY_ME_A_COFFEE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="iu-btn-coffee"
+              >
+                <CoffeeIcon />
+                <span>{copy.coffee.button}</span>
+              </a>
+              <button type="button" class="iu-btn iu-btn-ghost iu-btn-sm" onClick={onDismissCoffee}>
+                {copy.coffee.dismiss}
+              </button>
+              <button type="button" class="iu-btn iu-btn-sm" onClick={onStopQueue}>
+                {copy.queue.stopBtn}
+              </button>
+            </div>
           </div>
         </div>
+      );
+    }
+
+    return (
+      <div class="iu-dock">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span class="iu-status-dot" />
+          <strong style={{ fontSize: '13px' }}>{copy.queue.completed}</strong>
+          <span class="iu-num" style={{ fontSize: '12px', color: 'var(--muted)' }}>
+            {copy.queue.progress(processed, total, queueState.succeeded, queueState.failed)}
+          </span>
+        </div>
+        <button type="button" class="iu-btn iu-btn-sm" onClick={onStopQueue}>
+          OK
+        </button>
       </div>
     );
   }

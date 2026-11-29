@@ -3,9 +3,8 @@
  * Copyright (c) 2026 Diego Oris (https://diegooris.ch)
  * Licensed under the GNU General Public License v3.0 (GPL-3.0)
  *
- * 1. Injects local @font-face declarations cleanly into document head.
- * 2. Mounts the Studio Workspace inside an isolated Shadow DOM host.
- * 3. Adds a native-feeling navigation trigger directly inside Instagram's sidebar.
+ * Uses pure DOM / SVG namespace creation (zero `.innerHTML` assignments)
+ * for 100% TrustedTypes CSP & Mozilla AMO security compliance.
  */
 
 import { render } from 'preact';
@@ -14,6 +13,41 @@ import { buildFontFacesCss, STUDIO_STYLES } from '../ui/styles/studio-css';
 
 const HOST_ID = 'insta-unfollow-studio-host';
 const NAV_BTN_ID = 'insta-unfollow-nav-trigger';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createBrandSvgElement(size: number, adaptiveColor: boolean): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 128 128');
+  svg.setAttribute('fill', 'none');
+  svg.style.flexShrink = '0';
+
+  const arc = document.createElementNS(SVG_NS, 'path');
+  arc.setAttribute('d', 'M 95.7 54.6 A 21.5 21.5 0 0 1 58.9 76.8');
+  arc.setAttribute('stroke', adaptiveColor ? 'currentColor' : '#8E8E8E');
+  if (adaptiveColor) arc.setAttribute('stroke-opacity', '0.55');
+  arc.setAttribute('stroke-width', '11');
+  arc.setAttribute('stroke-linecap', 'butt');
+
+  const ring = document.createElementNS(SVG_NS, 'circle');
+  ring.setAttribute('cx', '47.5');
+  ring.setAttribute('cy', '66');
+  ring.setAttribute('r', '21.5');
+  ring.setAttribute('stroke', adaptiveColor ? 'currentColor' : '#F5F5F5');
+  ring.setAttribute('stroke-width', '11');
+
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', '85.6');
+  dot.setAttribute('cy', '43.1');
+  dot.setAttribute('r', '8.5');
+  dot.setAttribute('fill', '#ED4956');
+
+  svg.appendChild(arc);
+  svg.appendChild(ring);
+  svg.appendChild(dot);
+  return svg;
+}
 
 export default defineContentScript({
   matches: ['https://www.instagram.com/*'],
@@ -63,19 +97,18 @@ export default defineContentScript({
       mountNode,
     );
 
-    // 3. Inject subtle native button into Instagram's navigation rail (resilient against React re-renders)
+    // 3. Inject subtle native button into Instagram's navigation rail
     function ensureSidebarTrigger() {
       if (document.getElementById(NAV_BTN_ID)) return;
 
-      // Locate Instagram's primary navigation container via semantic anchor (Home link `a[href="/"]`)
       const homeAnchor = document.querySelector('a[href="/"]');
       const navContainer = homeAnchor?.closest('div')?.parentElement?.parentElement;
 
       const btn = document.createElement('button');
       btn.id = NAV_BTN_ID;
       btn.type = 'button';
-      btn.title = 'Insta Unfollow — Gerenciar conexões';
-      btn.setAttribute('aria-label', 'Abrir Insta Unfollow');
+      btn.title = 'Insta Unfollow';
+      btn.setAttribute('aria-label', 'Insta Unfollow');
       btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -107,22 +140,22 @@ export default defineContentScript({
           btn.style.background = 'transparent';
         };
 
-        // Detect whether Instagram's rail is collapsed to icon-only width
-        const railWidth = navContainer.getBoundingClientRect().width;
-        const showLabel = railWidth > 130;
+        btn.appendChild(createBrandSvgElement(24, true));
 
-        btn.innerHTML = `
-          <svg width="24" height="24" viewBox="0 0 128 128" fill="none" style="flex-shrink:0">
-            <path d="M 95.7 54.6 A 21.5 21.5 0 0 1 58.9 76.8" stroke="currentColor" stroke-opacity="0.55" stroke-width="11" stroke-linecap="butt"/>
-            <circle cx="47.5" cy="66" r="21.5" stroke="currentColor" stroke-width="11"/>
-            <circle cx="85.6" cy="43.1" r="8.5" fill="#ED4956"/>
-          </svg>
-          ${showLabel ? '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Insta Unfollow</span>' : ''}
-        `;
+        const railWidth = navContainer.getBoundingClientRect().width;
+        if (railWidth > 130) {
+          const span = document.createElement('span');
+          span.textContent = 'Insta Unfollow';
+          Object.assign(span.style, {
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          });
+          btn.appendChild(span);
+        }
 
         navContainer.appendChild(btn);
       } else {
-        // Clean floating fallback launcher on mobile web / compact layouts without left rail
         Object.assign(btn.style, {
           position: 'fixed',
           left: '16px',
@@ -140,13 +173,7 @@ export default defineContentScript({
           cursor: 'pointer',
           padding: '0',
         });
-        btn.innerHTML = `
-          <svg width="22" height="22" viewBox="0 0 128 128" fill="none">
-            <path d="M 95.7 54.6 A 21.5 21.5 0 0 1 58.9 76.8" stroke="#8E8E8E" stroke-width="11"/>
-            <circle cx="47.5" cy="66" r="21.5" stroke="#F5F5F5" stroke-width="11"/>
-            <circle cx="85.6" cy="43.1" r="8.5" fill="#ED4956"/>
-          </svg>
-        `;
+        btn.appendChild(createBrandSvgElement(22, false));
         document.body.appendChild(btn);
       }
     }

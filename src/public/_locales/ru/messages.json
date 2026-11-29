@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "Insta Unfollow — Менеджер подписок и подписчиков",
-    "description": "Extension name in Russian"
+    "message": "Insta Unfollow — Менеджер подписок",
+    "description": "Extension name in Russian (<= 45 chars)"
   },
   "extDescription": {
-    "message": "Безопасная проверка невзаимных подписок, умные фильтры и массовая отписка или удаление подписчиков. 100% локально и с открытым кодом.",
-    "description": "Extension description in Russian"
+    "message": "Безопасная проверка невзаимных подписок, фильтры и массовая отписка или удаление подписчиков. 100% локально, открытый код.",
+    "description": "Extension description in Russian (<= 132 chars)"
   }
 }

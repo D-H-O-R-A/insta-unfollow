@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "Insta Unfollow — Instagram 关注与粉丝管理工具",
-    "description": "Extension name in Simplified Chinese"
+    "message": "Insta Unfollow — 关注与粉丝安全管理器",
+    "description": "Extension name in Simplified Chinese (<= 45 chars)"
   },
   "extDescription": {
-    "message": "安全检测未回关账号，支持多维筛选及批量取消关注或移除粉丝。100% 本地运行，开源透明。",
-    "description": "Extension description in Simplified Chinese"
+    "message": "安全渐进检测未回关账号，支持多维 API 筛选及批量取消关注或移除粉丝。100% 本地运行，免费开源。",
+    "description": "Extension description in Simplified Chinese (<= 132 chars)"
   }
 }
